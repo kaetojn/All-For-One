@@ -178,7 +178,7 @@ const TOOLS = [
   {
     name: 'get_body_model',
     title: 'Get body model',
-    description: 'Read the measurements behind the 3D body: current shape, projected goal shape, which sites were actually measured, and any manual overrides.',
+    description: 'Read the body measurements behind the figure and goal shape: current shape, projected goal shape, which sites were actually measured, and any manual overrides.',
     inputSchema: { type: 'object', properties: {} },
     readOnly: true,
     run: (db, uid) => bodyModel(db, uid),

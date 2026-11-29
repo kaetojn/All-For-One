@@ -1,4 +1,4 @@
-// The numbers behind the 3D body: today's shape from tape measurements (or sensible defaults until
+// The numbers behind the body figure and goal shape: today's shape from tape measurements (or sensible defaults until
 // they exist) and a projected goal shape. The projection is an estimate, and the user can override any part.
 
 import { HttpError } from './auth.js';

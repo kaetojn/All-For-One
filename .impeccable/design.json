@@ -1,755 +1,736 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-16T15:53:35.009Z",
+  "generatedAt": "2026-11-28T23:30:30.358Z",
   "title": "Design System: All For One",
   "extensions": {
     "colorMeta": {
-      "paper": {
+      "stock": {
         "role": "neutral",
-        "displayName": "Ivory Paper",
-        "canonical": "oklch(96.7% 0.007 88.7)",
+        "displayName": "Card Stock",
+        "canonical": "oklch(93.9% 0.01 238.5)",
         "tonalRamp": [
-          "oklch(15% 0.002 88.7)",
-          "oklch(26% 0.003 88.7)",
-          "oklch(37% 0.005 88.7)",
-          "oklch(48% 0.007 88.7)",
-          "oklch(59% 0.007 88.7)",
-          "oklch(70% 0.005 88.7)",
-          "oklch(82% 0.003 88.7)",
-          "oklch(95% 0.002 88.7)"
+          "oklch(15% 0.003 238.5)",
+          "oklch(26% 0.005 238.5)",
+          "oklch(37% 0.007 238.5)",
+          "oklch(48% 0.009 238.5)",
+          "oklch(59% 0.009 238.5)",
+          "oklch(70% 0.007 238.5)",
+          "oklch(82% 0.005 238.5)",
+          "oklch(95% 0.003 238.5)"
         ]
       },
-      "card": {
+      "sheet": {
         "role": "neutral",
-        "displayName": "Cream Leaf",
-        "canonical": "oklch(99.7% 0.004 91.4)",
+        "displayName": "Sheet",
+        "canonical": "oklch(97.1% 0.004 236.5)",
         "tonalRamp": [
-          "oklch(15% 0.001 91.4)",
-          "oklch(26% 0.002 91.4)",
-          "oklch(37% 0.003 91.4)",
-          "oklch(48% 0.004 91.4)",
-          "oklch(59% 0.004 91.4)",
-          "oklch(70% 0.003 91.4)",
-          "oklch(82% 0.002 91.4)",
-          "oklch(95% 0.001 91.4)"
+          "oklch(15% 0.001 236.5)",
+          "oklch(26% 0.002 236.5)",
+          "oklch(37% 0.003 236.5)",
+          "oklch(48% 0.004 236.5)",
+          "oklch(59% 0.004 236.5)",
+          "oklch(70% 0.003 236.5)",
+          "oklch(82% 0.002 236.5)",
+          "oklch(95% 0.001 236.5)"
         ]
       },
-      "ink": {
-        "role": "neutral",
-        "displayName": "Ink",
-        "canonical": "oklch(21.8% 0.006 91.6)",
+      "print": {
+        "role": "primary",
+        "displayName": "Prussian Print",
+        "canonical": "oklch(28.3% 0.069 258.9)",
         "tonalRamp": [
-          "oklch(15% 0.001 91.6)",
-          "oklch(26% 0.002 91.6)",
-          "oklch(37% 0.004 91.6)",
-          "oklch(48% 0.006 91.6)",
-          "oklch(59% 0.006 91.6)",
-          "oklch(70% 0.004 91.6)",
-          "oklch(82% 0.003 91.6)",
-          "oklch(95% 0.001 91.6)"
+          "oklch(15% 0.019 258.9)",
+          "oklch(26% 0.033 258.9)",
+          "oklch(37% 0.046 258.9)",
+          "oklch(48% 0.06 258.9)",
+          "oklch(59% 0.064 258.9)",
+          "oklch(70% 0.05 258.9)",
+          "oklch(82% 0.035 258.9)",
+          "oklch(95% 0.019 258.9)"
         ]
       },
-      "muted": {
-        "role": "neutral",
-        "displayName": "Pencil",
-        "canonical": "oklch(52.6% 0.015 82.4)",
+      "print-2": {
+        "role": "primary",
+        "displayName": "Faded Print",
+        "canonical": "oklch(44.8% 0.047 256.7)",
         "tonalRamp": [
-          "oklch(15% 0.004 82.4)",
-          "oklch(26% 0.006 82.4)",
-          "oklch(37% 0.01 82.4)",
-          "oklch(48% 0.014 82.4)",
-          "oklch(59% 0.015 82.4)",
-          "oklch(70% 0.011 82.4)",
-          "oklch(82% 0.007 82.4)",
-          "oklch(95% 0.004 82.4)"
+          "oklch(15% 0.013 256.7)",
+          "oklch(26% 0.022 256.7)",
+          "oklch(37% 0.032 256.7)",
+          "oklch(48% 0.041 256.7)",
+          "oklch(59% 0.044 256.7)",
+          "oklch(70% 0.034 256.7)",
+          "oklch(82% 0.024 256.7)",
+          "oklch(95% 0.013 256.7)"
         ]
       },
-      "faint": {
-        "role": "neutral",
-        "displayName": "Vellum",
-        "canonical": "oklch(94.1% 0.01 81.9)",
+      "print-3": {
+        "role": "primary",
+        "displayName": "Pale Print",
+        "canonical": "oklch(53.7% 0.04 256.4)",
         "tonalRamp": [
-          "oklch(15% 0.003 81.9)",
-          "oklch(26% 0.004 81.9)",
-          "oklch(37% 0.007 81.9)",
-          "oklch(48% 0.01 81.9)",
-          "oklch(59% 0.01 81.9)",
-          "oklch(70% 0.008 81.9)",
-          "oklch(82% 0.005 81.9)",
-          "oklch(95% 0.003 81.9)"
+          "oklch(15% 0.011 256.4)",
+          "oklch(26% 0.019 256.4)",
+          "oklch(37% 0.027 256.4)",
+          "oklch(48% 0.035 256.4)",
+          "oklch(59% 0.037 256.4)",
+          "oklch(70% 0.029 256.4)",
+          "oklch(82% 0.02 256.4)",
+          "oklch(95% 0.011 256.4)"
         ]
       },
-      "line": {
+      "rule": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "rgba(27, 26, 23, .1)",
+        "canonical": "oklch(28.3% 0.069 258.9 / 0.16)",
         "tonalRamp": [
-          "oklch(15% 0.001 91.6)",
-          "oklch(26% 0.002 91.6)",
-          "oklch(37% 0.004 91.6)",
-          "oklch(48% 0.006 91.6)",
-          "oklch(59% 0.006 91.6)",
-          "oklch(70% 0.004 91.6)",
-          "oklch(82% 0.003 91.6)",
-          "oklch(95% 0.001 91.6)"
+          "oklch(15% 0.019 258.9)",
+          "oklch(26% 0.033 258.9)",
+          "oklch(37% 0.046 258.9)",
+          "oklch(48% 0.06 258.9)",
+          "oklch(59% 0.064 258.9)",
+          "oklch(70% 0.05 258.9)",
+          "oklch(82% 0.035 258.9)",
+          "oklch(95% 0.019 258.9)"
         ]
       },
-      "leather": {
-        "role": "primary",
-        "displayName": "Tanned Leather",
-        "canonical": "oklch(53.6% 0.099 53.1)",
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge",
+        "canonical": "oklch(60.6% 0.039 258.9)",
         "tonalRamp": [
-          "oklch(15% 0.025 53.1)",
-          "oklch(26% 0.04 53.1)",
-          "oklch(37% 0.067 53.1)",
-          "oklch(48% 0.094 53.1)",
-          "oklch(59% 0.099 53.1)",
-          "oklch(70% 0.074 53.1)",
-          "oklch(82% 0.045 53.1)",
-          "oklch(95% 0.025 53.1)"
+          "oklch(15% 0.011 258.9)",
+          "oklch(26% 0.019 258.9)",
+          "oklch(37% 0.026 258.9)",
+          "oklch(48% 0.034 258.9)",
+          "oklch(59% 0.036 258.9)",
+          "oklch(70% 0.029 258.9)",
+          "oklch(82% 0.02 258.9)",
+          "oklch(95% 0.011 258.9)"
         ]
       },
-      "leather-soft": {
-        "role": "primary",
-        "displayName": "Leather Soft",
-        "canonical": "oklch(94.8% 0.016 67.7)",
+      "fill": {
+        "role": "neutral",
+        "displayName": "Tint",
+        "canonical": "oklch(28.3% 0.069 258.9 / 0.06)",
         "tonalRamp": [
-          "oklch(15% 0.004 67.7)",
-          "oklch(26% 0.006 67.7)",
-          "oklch(37% 0.011 67.7)",
-          "oklch(48% 0.015 67.7)",
-          "oklch(59% 0.016 67.7)",
-          "oklch(70% 0.012 67.7)",
-          "oklch(82% 0.007 67.7)",
-          "oklch(95% 0.004 67.7)"
+          "oklch(15% 0.019 258.9)",
+          "oklch(26% 0.033 258.9)",
+          "oklch(37% 0.046 258.9)",
+          "oklch(48% 0.06 258.9)",
+          "oklch(59% 0.064 258.9)",
+          "oklch(70% 0.05 258.9)",
+          "oklch(82% 0.035 258.9)",
+          "oklch(95% 0.019 258.9)"
         ]
       },
-      "amber": {
+      "on-print": {
+        "role": "neutral",
+        "displayName": "On Print",
+        "canonical": "oklch(97.1% 0.004 236.5)",
+        "tonalRamp": [
+          "oklch(15% 0.001 236.5)",
+          "oklch(26% 0.002 236.5)",
+          "oklch(37% 0.003 236.5)",
+          "oklch(48% 0.004 236.5)",
+          "oklch(59% 0.004 236.5)",
+          "oklch(70% 0.003 236.5)",
+          "oklch(82% 0.002 236.5)",
+          "oklch(95% 0.001 236.5)"
+        ]
+      },
+      "stamp": {
         "role": "secondary",
-        "displayName": "Worn Brass",
-        "canonical": "oklch(71.7% 0.098 73.3)",
+        "displayName": "Vermilion Stamp",
+        "canonical": "oklch(59.3% 0.192 35)",
         "tonalRamp": [
-          "oklch(15% 0.025 73.3)",
-          "oklch(26% 0.039 73.3)",
-          "oklch(37% 0.066 73.3)",
-          "oklch(48% 0.093 73.3)",
-          "oklch(59% 0.098 73.3)",
-          "oklch(70% 0.074 73.3)",
-          "oklch(82% 0.044 73.3)",
-          "oklch(95% 0.025 73.3)"
+          "oklch(15% 0.052 35)",
+          "oklch(26% 0.091 35)",
+          "oklch(37% 0.129 35)",
+          "oklch(48% 0.168 35)",
+          "oklch(59% 0.178 35)",
+          "oklch(70% 0.14 35)",
+          "oklch(82% 0.098 35)",
+          "oklch(95% 0.052 35)"
         ]
       },
-      "good": {
-        "role": "semantic",
-        "displayName": "Sage",
-        "canonical": "oklch(55.4% 0.065 164.5)",
+      "stamp-text": {
+        "role": "secondary",
+        "displayName": "Stamp Text",
+        "canonical": "oklch(51.3% 0.17 35.6)",
         "tonalRamp": [
-          "oklch(15% 0.016 164.5)",
-          "oklch(26% 0.026 164.5)",
-          "oklch(37% 0.044 164.5)",
-          "oklch(48% 0.061 164.5)",
-          "oklch(59% 0.065 164.5)",
-          "oklch(70% 0.048 164.5)",
-          "oklch(82% 0.029 164.5)",
-          "oklch(95% 0.016 164.5)"
+          "oklch(15% 0.046 35.6)",
+          "oklch(26% 0.08 35.6)",
+          "oklch(37% 0.114 35.6)",
+          "oklch(48% 0.148 35.6)",
+          "oklch(59% 0.157 35.6)",
+          "oklch(70% 0.123 35.6)",
+          "oklch(82% 0.086 35.6)",
+          "oklch(95% 0.046 35.6)"
         ]
       },
-      "good-soft": {
-        "role": "semantic",
-        "displayName": "Sage Tint",
-        "canonical": "oklch(95.2% 0.009 150.3)",
+      "stamp-soft": {
+        "role": "secondary",
+        "displayName": "Stamp Wash",
+        "canonical": "oklch(59.3% 0.192 35 / 0.1)",
         "tonalRamp": [
-          "oklch(15% 0.002 150.3)",
-          "oklch(26% 0.004 150.3)",
-          "oklch(37% 0.006 150.3)",
-          "oklch(48% 0.009 150.3)",
-          "oklch(59% 0.009 150.3)",
-          "oklch(70% 0.007 150.3)",
-          "oklch(82% 0.004 150.3)",
-          "oklch(95% 0.002 150.3)"
+          "oklch(15% 0.052 35)",
+          "oklch(26% 0.091 35)",
+          "oklch(37% 0.129 35)",
+          "oklch(48% 0.168 35)",
+          "oklch(59% 0.178 35)",
+          "oklch(70% 0.14 35)",
+          "oklch(82% 0.098 35)",
+          "oklch(95% 0.052 35)"
         ]
       },
-      "warn": {
-        "role": "semantic",
-        "displayName": "Tobacco",
-        "canonical": "oklch(48% 0.091 71.9)",
+      "pencil": {
+        "role": "tertiary",
+        "displayName": "Graphite",
+        "canonical": "oklch(46.5% 0.015 255.6)",
         "tonalRamp": [
-          "oklch(15% 0.023 71.9)",
-          "oklch(26% 0.036 71.9)",
-          "oklch(37% 0.062 71.9)",
-          "oklch(48% 0.087 71.9)",
-          "oklch(59% 0.091 71.9)",
-          "oklch(70% 0.068 71.9)",
-          "oklch(82% 0.041 71.9)",
-          "oklch(95% 0.023 71.9)"
+          "oklch(15% 0.004 255.6)",
+          "oklch(26% 0.007 255.6)",
+          "oklch(37% 0.01 255.6)",
+          "oklch(48% 0.013 255.6)",
+          "oklch(59% 0.014 255.6)",
+          "oklch(70% 0.011 255.6)",
+          "oklch(82% 0.008 255.6)",
+          "oklch(95% 0.004 255.6)"
         ]
       },
-      "warn-bg": {
-        "role": "semantic",
-        "displayName": "Tobacco Tint",
-        "canonical": "oklch(95.4% 0.023 84.6)",
+      "pencil-soft": {
+        "role": "tertiary",
+        "displayName": "Graphite Wash",
+        "canonical": "oklch(46.5% 0.015 255.6 / 0.08)",
         "tonalRamp": [
-          "oklch(15% 0.006 84.6)",
-          "oklch(26% 0.009 84.6)",
-          "oklch(37% 0.015 84.6)",
-          "oklch(48% 0.022 84.6)",
-          "oklch(59% 0.023 84.6)",
-          "oklch(70% 0.017 84.6)",
-          "oklch(82% 0.01 84.6)",
-          "oklch(95% 0.006 84.6)"
+          "oklch(15% 0.004 255.6)",
+          "oklch(26% 0.007 255.6)",
+          "oklch(37% 0.01 255.6)",
+          "oklch(48% 0.013 255.6)",
+          "oklch(59% 0.014 255.6)",
+          "oklch(70% 0.011 255.6)",
+          "oklch(82% 0.008 255.6)",
+          "oklch(95% 0.004 255.6)"
         ]
       },
       "stop": {
-        "role": "semantic",
-        "displayName": "Oxblood",
-        "canonical": "oklch(44.1% 0.128 29.3)",
+        "role": "stop",
+        "displayName": "Crimson",
+        "canonical": "oklch(47% 0.179 21)",
         "tonalRamp": [
-          "oklch(15% 0.032 29.3)",
-          "oklch(26% 0.051 29.3)",
-          "oklch(37% 0.087 29.3)",
-          "oklch(48% 0.122 29.3)",
-          "oklch(59% 0.128 29.3)",
-          "oklch(70% 0.096 29.3)",
-          "oklch(82% 0.058 29.3)",
-          "oklch(95% 0.032 29.3)"
+          "oklch(15% 0.049 21)",
+          "oklch(26% 0.084 21)",
+          "oklch(37% 0.12 21)",
+          "oklch(48% 0.156 21)",
+          "oklch(59% 0.166 21)",
+          "oklch(70% 0.13 21)",
+          "oklch(82% 0.091 21)",
+          "oklch(95% 0.049 21)"
         ]
       },
-      "stop-bg": {
-        "role": "semantic",
-        "displayName": "Oxblood Tint",
-        "canonical": "oklch(94.5% 0.017 31.3)",
+      "stop-ink": {
+        "role": "stop",
+        "displayName": "Stop Ink",
+        "canonical": "oklch(100% 0 89.9)",
         "tonalRamp": [
-          "oklch(15% 0.004 31.3)",
-          "oklch(26% 0.007 31.3)",
-          "oklch(37% 0.011 31.3)",
-          "oklch(48% 0.016 31.3)",
-          "oklch(59% 0.017 31.3)",
-          "oklch(70% 0.013 31.3)",
-          "oklch(82% 0.008 31.3)",
-          "oklch(95% 0.004 31.3)"
+          "oklch(15% 0 89.9)",
+          "oklch(26% 0 89.9)",
+          "oklch(37% 0 89.9)",
+          "oklch(48% 0 89.9)",
+          "oklch(59% 0 89.9)",
+          "oklch(70% 0 89.9)",
+          "oklch(82% 0 89.9)",
+          "oklch(95% 0 89.9)"
         ]
       },
-      "paper-dark": {
+      "stock-dark": {
         "role": "neutral",
-        "displayName": "Ivory Paper (dark)",
-        "canonical": "oklch(17.8% 0.003 67.8)",
+        "displayName": "Card Stock (dark)",
+        "canonical": "oklch(19.6% 0.033 262.3)",
         "tonalRamp": [
-          "oklch(15% 0.001 67.8)",
-          "oklch(26% 0.001 67.8)",
-          "oklch(37% 0.002 67.8)",
-          "oklch(48% 0.002 67.8)",
-          "oklch(59% 0.003 67.8)",
-          "oklch(70% 0.002 67.8)",
-          "oklch(82% 0.001 67.8)",
-          "oklch(95% 0.001 67.8)"
+          "oklch(15% 0.009 262.3)",
+          "oklch(26% 0.016 262.3)",
+          "oklch(37% 0.022 262.3)",
+          "oklch(48% 0.029 262.3)",
+          "oklch(59% 0.03 262.3)",
+          "oklch(70% 0.024 262.3)",
+          "oklch(82% 0.017 262.3)",
+          "oklch(95% 0.009 262.3)"
         ]
       },
-      "card-dark": {
+      "sheet-dark": {
         "role": "neutral",
-        "displayName": "Cream Leaf (dark)",
-        "canonical": "oklch(21.4% 0.004 84.6)",
+        "displayName": "Sheet (dark)",
+        "canonical": "oklch(24.5% 0.046 261.8)",
         "tonalRamp": [
-          "oklch(15% 0.001 84.6)",
-          "oklch(26% 0.002 84.6)",
-          "oklch(37% 0.003 84.6)",
-          "oklch(48% 0.004 84.6)",
-          "oklch(59% 0.004 84.6)",
-          "oklch(70% 0.003 84.6)",
-          "oklch(82% 0.002 84.6)",
-          "oklch(95% 0.001 84.6)"
+          "oklch(15% 0.012 261.8)",
+          "oklch(26% 0.022 261.8)",
+          "oklch(37% 0.031 261.8)",
+          "oklch(48% 0.04 261.8)",
+          "oklch(59% 0.042 261.8)",
+          "oklch(70% 0.033 261.8)",
+          "oklch(82% 0.023 261.8)",
+          "oklch(95% 0.012 261.8)"
         ]
       },
-      "ink-dark": {
-        "role": "neutral",
-        "displayName": "Ink (dark)",
-        "canonical": "oklch(94.7% 0.01 81.9)",
+      "print-dark": {
+        "role": "primary",
+        "displayName": "Prussian Print (dark)",
+        "canonical": "oklch(93.4% 0.014 254.6)",
         "tonalRamp": [
-          "oklch(15% 0.003 81.9)",
-          "oklch(26% 0.004 81.9)",
-          "oklch(37% 0.007 81.9)",
-          "oklch(48% 0.01 81.9)",
-          "oklch(59% 0.01 81.9)",
-          "oklch(70% 0.008 81.9)",
-          "oklch(82% 0.005 81.9)",
-          "oklch(95% 0.003 81.9)"
+          "oklch(15% 0.004 254.6)",
+          "oklch(26% 0.007 254.6)",
+          "oklch(37% 0.01 254.6)",
+          "oklch(48% 0.012 254.6)",
+          "oklch(59% 0.013 254.6)",
+          "oklch(70% 0.01 254.6)",
+          "oklch(82% 0.007 254.6)",
+          "oklch(95% 0.004 254.6)"
         ]
       },
-      "muted-dark": {
-        "role": "neutral",
-        "displayName": "Pencil (dark)",
-        "canonical": "oklch(64.9% 0.016 80.7)",
+      "print-2-dark": {
+        "role": "primary",
+        "displayName": "Faded Print (dark)",
+        "canonical": "oklch(76.1% 0.035 255.2)",
         "tonalRamp": [
-          "oklch(15% 0.004 80.7)",
-          "oklch(26% 0.007 80.7)",
-          "oklch(37% 0.011 80.7)",
-          "oklch(48% 0.015 80.7)",
-          "oklch(59% 0.016 80.7)",
-          "oklch(70% 0.012 80.7)",
-          "oklch(82% 0.007 80.7)",
-          "oklch(95% 0.004 80.7)"
+          "oklch(15% 0.01 255.2)",
+          "oklch(26% 0.017 255.2)",
+          "oklch(37% 0.024 255.2)",
+          "oklch(48% 0.031 255.2)",
+          "oklch(59% 0.033 255.2)",
+          "oklch(70% 0.025 255.2)",
+          "oklch(82% 0.018 255.2)",
+          "oklch(95% 0.01 255.2)"
         ]
       },
-      "faint-dark": {
-        "role": "neutral",
-        "displayName": "Vellum (dark)",
-        "canonical": "oklch(25.3% 0.006 78.2)",
+      "print-3-dark": {
+        "role": "primary",
+        "displayName": "Pale Print (dark)",
+        "canonical": "oklch(69% 0.039 256)",
         "tonalRamp": [
-          "oklch(15% 0.002 78.2)",
-          "oklch(26% 0.003 78.2)",
-          "oklch(37% 0.004 78.2)",
-          "oklch(48% 0.006 78.2)",
-          "oklch(59% 0.006 78.2)",
-          "oklch(70% 0.005 78.2)",
-          "oklch(82% 0.003 78.2)",
-          "oklch(95% 0.002 78.2)"
+          "oklch(15% 0.011 256)",
+          "oklch(26% 0.018 256)",
+          "oklch(37% 0.026 256)",
+          "oklch(48% 0.034 256)",
+          "oklch(59% 0.036 256)",
+          "oklch(70% 0.028 256)",
+          "oklch(82% 0.02 256)",
+          "oklch(95% 0.011 256)"
         ]
       },
-      "line-dark": {
+      "rule-dark": {
         "role": "neutral",
         "displayName": "Hairline (dark)",
-        "canonical": "rgba(241, 237, 230, .12)",
+        "canonical": "oklch(93.4% 0.014 254.6 / 0.15)",
         "tonalRamp": [
-          "oklch(15% 0.003 81.9)",
-          "oklch(26% 0.004 81.9)",
-          "oklch(37% 0.007 81.9)",
-          "oklch(48% 0.01 81.9)",
-          "oklch(59% 0.01 81.9)",
-          "oklch(70% 0.008 81.9)",
-          "oklch(82% 0.005 81.9)",
-          "oklch(95% 0.003 81.9)"
+          "oklch(15% 0.004 254.6)",
+          "oklch(26% 0.007 254.6)",
+          "oklch(37% 0.01 254.6)",
+          "oklch(48% 0.012 254.6)",
+          "oklch(59% 0.013 254.6)",
+          "oklch(70% 0.01 254.6)",
+          "oklch(82% 0.007 254.6)",
+          "oklch(95% 0.004 254.6)"
         ]
       },
-      "leather-dark": {
-        "role": "primary",
-        "displayName": "Tanned Leather (dark)",
-        "canonical": "oklch(72.6% 0.088 61.7)",
+      "edge-dark": {
+        "role": "neutral",
+        "displayName": "Edge (dark)",
+        "canonical": "oklch(64.2% 0.041 257)",
         "tonalRamp": [
-          "oklch(15% 0.022 61.7)",
-          "oklch(26% 0.035 61.7)",
-          "oklch(37% 0.06 61.7)",
-          "oklch(48% 0.084 61.7)",
-          "oklch(59% 0.088 61.7)",
-          "oklch(70% 0.066 61.7)",
-          "oklch(82% 0.04 61.7)",
-          "oklch(95% 0.022 61.7)"
+          "oklch(15% 0.011 257)",
+          "oklch(26% 0.019 257)",
+          "oklch(37% 0.028 257)",
+          "oklch(48% 0.036 257)",
+          "oklch(59% 0.038 257)",
+          "oklch(70% 0.03 257)",
+          "oklch(82% 0.021 257)",
+          "oklch(95% 0.011 257)"
         ]
       },
-      "leather-soft-dark": {
-        "role": "primary",
-        "displayName": "Leather Soft (dark)",
-        "canonical": "oklch(25.7% 0.021 60.3)",
+      "fill-dark": {
+        "role": "neutral",
+        "displayName": "Tint (dark)",
+        "canonical": "oklch(93.4% 0.014 254.6 / 0.06)",
         "tonalRamp": [
-          "oklch(15% 0.005 60.3)",
-          "oklch(26% 0.008 60.3)",
-          "oklch(37% 0.014 60.3)",
-          "oklch(48% 0.02 60.3)",
-          "oklch(59% 0.021 60.3)",
-          "oklch(70% 0.016 60.3)",
-          "oklch(82% 0.009 60.3)",
-          "oklch(95% 0.005 60.3)"
+          "oklch(15% 0.004 254.6)",
+          "oklch(26% 0.007 254.6)",
+          "oklch(37% 0.01 254.6)",
+          "oklch(48% 0.012 254.6)",
+          "oklch(59% 0.013 254.6)",
+          "oklch(70% 0.01 254.6)",
+          "oklch(82% 0.007 254.6)",
+          "oklch(95% 0.004 254.6)"
         ]
       },
-      "good-dark": {
-        "role": "semantic",
-        "displayName": "Sage (dark)",
-        "canonical": "oklch(74% 0.063 163.6)",
+      "on-print-dark": {
+        "role": "neutral",
+        "displayName": "On Print (dark)",
+        "canonical": "oklch(19.6% 0.033 262.3)",
         "tonalRamp": [
-          "oklch(15% 0.016 163.6)",
-          "oklch(26% 0.025 163.6)",
-          "oklch(37% 0.043 163.6)",
-          "oklch(48% 0.06 163.6)",
-          "oklch(59% 0.063 163.6)",
-          "oklch(70% 0.048 163.6)",
-          "oklch(82% 0.029 163.6)",
-          "oklch(95% 0.016 163.6)"
+          "oklch(15% 0.009 262.3)",
+          "oklch(26% 0.016 262.3)",
+          "oklch(37% 0.022 262.3)",
+          "oklch(48% 0.029 262.3)",
+          "oklch(59% 0.03 262.3)",
+          "oklch(70% 0.024 262.3)",
+          "oklch(82% 0.017 262.3)",
+          "oklch(95% 0.009 262.3)"
         ]
       },
-      "good-soft-dark": {
-        "role": "semantic",
-        "displayName": "Sage Tint (dark)",
-        "canonical": "oklch(25.6% 0.018 165.4)",
+      "stamp-dark": {
+        "role": "secondary",
+        "displayName": "Vermilion Stamp (dark)",
+        "canonical": "oklch(70.4% 0.192 37.1)",
         "tonalRamp": [
-          "oklch(15% 0.005 165.4)",
-          "oklch(26% 0.007 165.4)",
-          "oklch(37% 0.012 165.4)",
-          "oklch(48% 0.017 165.4)",
-          "oklch(59% 0.018 165.4)",
-          "oklch(70% 0.014 165.4)",
-          "oklch(82% 0.008 165.4)",
-          "oklch(95% 0.005 165.4)"
+          "oklch(15% 0.052 37.1)",
+          "oklch(26% 0.091 37.1)",
+          "oklch(37% 0.129 37.1)",
+          "oklch(48% 0.167 37.1)",
+          "oklch(59% 0.178 37.1)",
+          "oklch(70% 0.139 37.1)",
+          "oklch(82% 0.098 37.1)",
+          "oklch(95% 0.052 37.1)"
         ]
       },
-      "warn-dark": {
-        "role": "semantic",
-        "displayName": "Tobacco (dark)",
-        "canonical": "oklch(81.7% 0.091 80.2)",
+      "stamp-text-dark": {
+        "role": "secondary",
+        "displayName": "Stamp Text (dark)",
+        "canonical": "oklch(75.6% 0.15 38.4)",
         "tonalRamp": [
-          "oklch(15% 0.023 80.2)",
-          "oklch(26% 0.036 80.2)",
-          "oklch(37% 0.062 80.2)",
-          "oklch(48% 0.087 80.2)",
-          "oklch(59% 0.091 80.2)",
-          "oklch(70% 0.068 80.2)",
-          "oklch(82% 0.041 80.2)",
-          "oklch(95% 0.023 80.2)"
+          "oklch(15% 0.041 38.4)",
+          "oklch(26% 0.071 38.4)",
+          "oklch(37% 0.101 38.4)",
+          "oklch(48% 0.131 38.4)",
+          "oklch(59% 0.139 38.4)",
+          "oklch(70% 0.109 38.4)",
+          "oklch(82% 0.076 38.4)",
+          "oklch(95% 0.041 38.4)"
         ]
       },
-      "warn-bg-dark": {
-        "role": "semantic",
-        "displayName": "Tobacco Tint (dark)",
-        "canonical": "oklch(26.4% 0.023 80.8)",
+      "stamp-soft-dark": {
+        "role": "secondary",
+        "displayName": "Stamp Wash (dark)",
+        "canonical": "oklch(70.4% 0.192 37.1 / 0.14)",
         "tonalRamp": [
-          "oklch(15% 0.006 80.8)",
-          "oklch(26% 0.009 80.8)",
-          "oklch(37% 0.016 80.8)",
-          "oklch(48% 0.022 80.8)",
-          "oklch(59% 0.023 80.8)",
-          "oklch(70% 0.018 80.8)",
-          "oklch(82% 0.011 80.8)",
-          "oklch(95% 0.006 80.8)"
+          "oklch(15% 0.052 37.1)",
+          "oklch(26% 0.091 37.1)",
+          "oklch(37% 0.129 37.1)",
+          "oklch(48% 0.167 37.1)",
+          "oklch(59% 0.178 37.1)",
+          "oklch(70% 0.139 37.1)",
+          "oklch(82% 0.098 37.1)",
+          "oklch(95% 0.052 37.1)"
+        ]
+      },
+      "pencil-dark": {
+        "role": "tertiary",
+        "displayName": "Graphite (dark)",
+        "canonical": "oklch(78.7% 0.013 255.5)",
+        "tonalRamp": [
+          "oklch(15% 0.004 255.5)",
+          "oklch(26% 0.006 255.5)",
+          "oklch(37% 0.009 255.5)",
+          "oklch(48% 0.011 255.5)",
+          "oklch(59% 0.012 255.5)",
+          "oklch(70% 0.01 255.5)",
+          "oklch(82% 0.007 255.5)",
+          "oklch(95% 0.004 255.5)"
+        ]
+      },
+      "pencil-soft-dark": {
+        "role": "tertiary",
+        "displayName": "Graphite Wash (dark)",
+        "canonical": "oklch(78.7% 0.013 255.5 / 0.08)",
+        "tonalRamp": [
+          "oklch(15% 0.004 255.5)",
+          "oklch(26% 0.006 255.5)",
+          "oklch(37% 0.009 255.5)",
+          "oklch(48% 0.011 255.5)",
+          "oklch(59% 0.012 255.5)",
+          "oklch(70% 0.01 255.5)",
+          "oklch(82% 0.007 255.5)",
+          "oklch(95% 0.004 255.5)"
         ]
       },
       "stop-dark": {
-        "role": "semantic",
-        "displayName": "Oxblood (dark)",
-        "canonical": "oklch(79.6% 0.089 28.7)",
+        "role": "stop",
+        "displayName": "Crimson (dark)",
+        "canonical": "oklch(53.1% 0.197 19.5)",
         "tonalRamp": [
-          "oklch(15% 0.022 28.7)",
-          "oklch(26% 0.035 28.7)",
-          "oklch(37% 0.06 28.7)",
-          "oklch(48% 0.084 28.7)",
-          "oklch(59% 0.089 28.7)",
-          "oklch(70% 0.066 28.7)",
-          "oklch(82% 0.04 28.7)",
-          "oklch(95% 0.022 28.7)"
+          "oklch(15% 0.054 19.5)",
+          "oklch(26% 0.093 19.5)",
+          "oklch(37% 0.132 19.5)",
+          "oklch(48% 0.172 19.5)",
+          "oklch(59% 0.183 19.5)",
+          "oklch(70% 0.143 19.5)",
+          "oklch(82% 0.1 19.5)",
+          "oklch(95% 0.054 19.5)"
         ]
       },
-      "stop-bg-dark": {
-        "role": "semantic",
-        "displayName": "Oxblood Tint (dark)",
-        "canonical": "oklch(25.6% 0.037 28)",
+      "stop-ink-dark": {
+        "role": "stop",
+        "displayName": "Stop Ink (dark)",
+        "canonical": "oklch(100% 0 89.9)",
         "tonalRamp": [
-          "oklch(15% 0.009 28)",
-          "oklch(26% 0.015 28)",
-          "oklch(37% 0.025 28)",
-          "oklch(48% 0.035 28)",
-          "oklch(59% 0.037 28)",
-          "oklch(70% 0.028 28)",
-          "oklch(82% 0.017 28)",
-          "oklch(95% 0.009 28)"
-        ]
-      },
-      "bear-fur": {
-        "role": "tertiary",
-        "displayName": "Cub Fur (bear only)",
-        "canonical": "oklch(65.1% 0.095 62.2)",
-        "tonalRamp": [
-          "oklch(15% 0.024 62.2)",
-          "oklch(26% 0.038 62.2)",
-          "oklch(37% 0.064 62.2)",
-          "oklch(48% 0.09 62.2)",
-          "oklch(59% 0.095 62.2)",
-          "oklch(70% 0.071 62.2)",
-          "oklch(82% 0.043 62.2)",
-          "oklch(95% 0.024 62.2)"
-        ]
-      },
-      "bear-cream": {
-        "role": "tertiary",
-        "displayName": "Cub Cream (bear only)",
-        "canonical": "oklch(92.5% 0.04 80.9)",
-        "tonalRamp": [
-          "oklch(15% 0.01 80.9)",
-          "oklch(26% 0.016 80.9)",
-          "oklch(37% 0.027 80.9)",
-          "oklch(48% 0.038 80.9)",
-          "oklch(59% 0.04 80.9)",
-          "oklch(70% 0.03 80.9)",
-          "oklch(82% 0.018 80.9)",
-          "oklch(95% 0.01 80.9)"
-        ]
-      },
-      "bear-ink": {
-        "role": "tertiary",
-        "displayName": "Cub Ink (bear only)",
-        "canonical": "oklch(25.7% 0.017 50.7)",
-        "tonalRamp": [
-          "oklch(15% 0.004 50.7)",
-          "oklch(26% 0.007 50.7)",
-          "oklch(37% 0.011 50.7)",
-          "oklch(48% 0.016 50.7)",
-          "oklch(59% 0.017 50.7)",
-          "oklch(70% 0.013 50.7)",
-          "oklch(82% 0.008 50.7)",
-          "oklch(95% 0.004 50.7)"
-        ]
-      },
-      "bear-band": {
-        "role": "tertiary",
-        "displayName": "Sweatband (bear only)",
-        "canonical": "oklch(60.9% 0.062 164.1)",
-        "tonalRamp": [
-          "oklch(15% 0.016 164.1)",
-          "oklch(26% 0.025 164.1)",
-          "oklch(37% 0.042 164.1)",
-          "oklch(48% 0.059 164.1)",
-          "oklch(59% 0.062 164.1)",
-          "oklch(70% 0.047 164.1)",
-          "oklch(82% 0.028 164.1)",
-          "oklch(95% 0.016 164.1)"
-        ]
-      },
-      "bear-blush": {
-        "role": "tertiary",
-        "displayName": "Cub Blush (bear only)",
-        "canonical": "oklch(76.6% 0.089 35.8)",
-        "tonalRamp": [
-          "oklch(15% 0.022 35.8)",
-          "oklch(26% 0.035 35.8)",
-          "oklch(37% 0.06 35.8)",
-          "oklch(48% 0.084 35.8)",
-          "oklch(59% 0.089 35.8)",
-          "oklch(70% 0.066 35.8)",
-          "oklch(82% 0.04 35.8)",
-          "oklch(95% 0.022 35.8)"
+          "oklch(15% 0 89.9)",
+          "oklch(26% 0 89.9)",
+          "oklch(37% 0 89.9)",
+          "oklch(48% 0 89.9)",
+          "oklch(59% 0 89.9)",
+          "oklch(70% 0 89.9)",
+          "oklch(82% 0 89.9)",
+          "oklch(95% 0 89.9)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Today's workout title on the home anchor card."
+        "purpose": "The Today day count."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page h1 and the day counter; 2.1rem on the celebration screen."
+        "purpose": "Today's workout name in the anchor; set-mode exercise names."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Stats, stepper values, effort cells, card-day and set-mark numerals."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "The h1 of every screen other than Today."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Card headings (h2)."
-      },
-      "stat": {
-        "displayName": "Stat",
-        "purpose": "Headline numbers in stat blocks."
+        "purpose": "Section headings."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "All running text and values, with tabular figures."
+        "purpose": "Running text, tabular figures."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Uppercase tracked section labels (h2.label or legend), form labels, tab labels, in Pencil. 12px floor."
+        "purpose": "Field labels and section-header notes, sentence case."
       },
       "button": {
         "displayName": "Button",
-        "purpose": "Button and file-picker text."
+        "purpose": "Every button label."
+      },
+      "tab": {
+        "displayName": "Tab",
+        "purpose": "Tab bar labels under the drawn icons."
       }
     },
     "shadows": [
       {
-        "name": "card",
-        "value": "0 1px 1px rgba(27, 26, 23, .03), 0 12px 32px -12px rgba(27, 26, 23, .1)",
-        "purpose": "Every card. Dark theme: 0 12px 32px -12px rgba(0, 0, 0, .5)."
+        "name": "lift",
+        "value": "0 1px 0 rgba(19,41,75,.05), 0 14px 30px -18px rgba(19,41,75,.35)",
+        "valueDark": "0 14px 30px -16px rgba(0,0,0,.7)",
+        "purpose": "The sign-in card only."
       },
       {
-        "name": "sticky-lift",
-        "value": "0 10px 30px -8px rgba(27, 26, 23, .35)",
-        "purpose": "Sticky action button floating above scrolling content."
+        "name": "sheet",
+        "value": "0 -10px 40px -10px rgba(0,0,0,.35)",
+        "purpose": "The Log today sheet, over a rgba(13,21,36,.42) backdrop."
+      },
+      {
+        "name": "dock-lift",
+        "value": "0 12px 28px -10px rgba(19,41,75,.55)",
+        "purpose": "The go button in a sticky workout dock, floating over scrolling content."
       }
     ],
     "motion": [
       {
-        "name": "press",
-        "value": "opacity .15s",
-        "purpose": "Buttons dim to 65% while pressed."
+        "name": "spring",
+        "value": "cubic-bezier(.2, 1.5, .35, 1)",
+        "purpose": "The stamp landing (.55s, from 1.6x scale and 3px blur)."
       },
       {
-        "name": "state",
-        "value": "background .2s, color .2s",
-        "purpose": "Selection fill changes."
+        "name": "out",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "View transitions, sheet slide, button press, meters."
       },
       {
-        "name": "tick-pop",
-        "value": "pop .3s ease-out (scale .8 → 1)",
-        "purpose": "Exercise tick completes."
+        "name": "push-pop",
+        "value": ".32s view transition, old page out 18% sideways, new page in from 28%",
+        "purpose": "Moving deeper (push) or back (pop) between screens; the tab bar does not move."
       },
       {
-        "name": "fade-in",
-        "value": "fade .4s ease-out (opacity 0, translateY 4px → rest)",
-        "purpose": "Screen content entering."
+        "name": "hero",
+        "value": ".4s view-transition-group(hero)",
+        "purpose": "The exercise thumbnail grows into the set-mode photo."
       },
       {
-        "name": "toast",
-        "value": "opacity .3s, transform .3s (rise 16px)",
-        "purpose": "Toast appears near the bottom; 6s with Undo."
-      },
-      {
-        "name": "bear-settle",
-        "value": "~6s of breathing after appearing or reacting, then still; render loop stops",
-        "purpose": "The bear cub at moments; one static frame under reduced motion."
-      },
-      {
-        "name": "demo-swap",
-        "value": "swap 2.6s steps(1) infinite",
-        "purpose": "Exercise start/end photos alternate."
+        "name": "sheet-slide",
+        "value": ".38s translateY(100%) to 0 via @starting-style",
+        "purpose": "The Log today sheet opening and closing."
       },
       {
         "name": "reduced-motion",
-        "value": "all animation and transition off",
-        "purpose": "prefers-reduced-motion: reduce; demos show the first frame only."
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Cuts every animation, transition and view transition; demos show one frame; the busy bar holds still."
       }
     ],
     "breakpoints": [
       {
         "name": "column",
         "value": "480px",
-        "purpose": "Max content width; no other breakpoints."
+        "purpose": "Max width of the single column; no other breakpoints."
       }
     ]
   },
   "components": [
     {
-      "name": "Primary Button",
+      "name": "Go Button",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "Ink-filled main action.",
-      "html": "<button class=\"ds-btn-primary\">Save</button>",
-      "css": ".ds-btn-primary { font: 600 .9rem system-ui, -apple-system, sans-serif; letter-spacing: .01em; border-radius: 10px; padding: 0 20px; height: 44px; cursor: pointer; transition: opacity .15s, background .2s, color .2s; background: #1b1a17; color: #f6f4ef; border: 1px solid #1b1a17; } .ds-btn-primary:active { opacity: .65; } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #9a5c32); outline-offset: 3px; }"
+      "refersTo": "button-go",
+      "description": "The one main action per screen, full width at thumb height.",
+      "html": "<button class=\"ds-go\">Start workout</button>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-go{font:650 .95rem/1 var(--sans);border-radius:10px;padding:0 18px;min-height:44px;border:1.5px solid var(--edge);background:transparent;color:var(--print);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .18s var(--out),background .2s,color .2s;width:100%;min-height:56px;font-size:1.05rem;border-radius:12px;background:var(--print);color:var(--on-print);border-color:var(--print)} .ds-go:active{transform:scale(.97)} .ds-go:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px}"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Default outlined button.",
-      "html": "<button class=\"ds-btn\">Skip today</button>",
-      "css": ".ds-btn { font: 600 .9rem system-ui, -apple-system, sans-serif; letter-spacing: .01em; border-radius: 10px; padding: 0 20px; height: 44px; cursor: pointer; transition: opacity .15s, background .2s, color .2s; background: transparent; color: #1b1a17; border: 1px solid rgba(27, 26, 23, .1); } .ds-btn:hover { background: #efebe4; } .ds-btn:active { opacity: .65; } .ds-btn:focus-visible { outline: 2px solid var(--accent, #9a5c32); outline-offset: 3px; }"
+      "description": "Default printed button: an Edge outline in print ink.",
+      "html": "<button class=\"ds-btn\">Dismiss</button>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-btn{font:650 .95rem/1 var(--sans);border-radius:10px;padding:0 18px;min-height:44px;border:1.5px solid var(--edge);background:transparent;color:var(--print);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .18s var(--out),background .2s,color .2s} .ds-btn:active{transform:scale(.97)} .ds-btn:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px}"
     },
     {
-      "name": "Link Button",
-      "kind": "button",
-      "refersTo": "button-link",
-      "description": "Inline text action in Tanned Leather.",
-      "html": "<button class=\"ds-link\">Delete</button>",
-      "css": ".ds-link { background: none; border: 0; padding: 0; font: 500 .9rem system-ui, sans-serif; color: #9a5c32; text-decoration: underline; text-decoration-color: rgba(154, 92, 50, .35); text-underline-offset: 4px; cursor: pointer; } .ds-link:hover { text-decoration-color: #9a5c32; } .ds-link:focus-visible { outline: 2px solid var(--accent, #9a5c32); outline-offset: 3px; }"
-    },
-    {
-      "name": "Chip",
+      "name": "Chips",
       "kind": "chip",
       "refersTo": "chip",
-      "description": "Toggle pill; selected fills with ink.",
-      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">Dumbbells</button><button class=\"ds-chip\" aria-pressed=\"false\">Bench</button></div>",
-      "css": ".ds-chips { display: flex; gap: 10px; flex-wrap: wrap; } .ds-chip { height: 34px; padding: 0 15px; border-radius: 99px; border: 1px solid rgba(27, 26, 23, .1); background: transparent; color: #1b1a17; font: 500 .86rem system-ui, sans-serif; cursor: pointer; transition: background .2s, color .2s; } .ds-chip[aria-pressed=\"true\"] { background: #1b1a17; color: #f6f4ef; border-color: #1b1a17; } .ds-chip:hover { background: #efebe4; } .ds-chip[aria-pressed=\"true\"]:hover { background: #1b1a17; } .ds-chip:focus-visible { outline: 2px solid var(--accent, #9a5c32); outline-offset: 3px; }"
-    },
-    {
-      "name": "Card",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "Cream card on ivory paper with an uppercase label and serif title.",
-      "html": "<section class=\"ds-card\"><h3 class=\"ds-label\">This week</h3><h2 class=\"ds-title\">Upper body A</h2><p class=\"ds-muted\">3 × 10 · 40 kg</p></section>",
-      "css": ".ds-card { background: #fffefb; color: #1b1a17; border: 1px solid rgba(27, 26, 23, .1); border-radius: 18px; padding: 24px; display: grid; gap: 18px; box-shadow: 0 1px 1px rgba(27, 26, 23, .03), 0 12px 32px -12px rgba(27, 26, 23, .1); font: 15px/1.55 system-ui, sans-serif; } .ds-label { margin: 0; font-size: .75rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #6f6a61; } .ds-title { margin: 0; font: 500 1.3rem/1.2 ui-serif, \"New York\", Georgia, serif; letter-spacing: -0.01em; } .ds-muted { margin: 0; color: #6f6a61; font-size: .84rem; }"
+      "description": "Pill choices; selected fills with print ink. Warning signs are the crimson group.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">Good</button><button class=\"ds-chip\">Tired</button><button class=\"ds-chip ds-warn\">Chest pain</button><button class=\"ds-chip ds-warn\" aria-pressed=\"true\">Dizzy</button></div>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-chips{display:flex;flex-wrap:wrap;gap:8px} .ds-chip{font:650 .95rem/1 var(--sans);border-radius:10px;padding:0 18px;min-height:44px;border:1.5px solid var(--edge);background:transparent;color:var(--print);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .18s var(--out),background .2s,color .2s;border-radius:99px;padding:0 16px;font-weight:600;font-size:.92rem} .ds-chip[aria-pressed=\"true\"]{background:var(--print);color:var(--on-print);border-color:var(--print)} .ds-warn{border-color:var(--stop);color:var(--stop)} .ds-warn[aria-pressed=\"true\"]{background:var(--stop);color:var(--stop-ink);border-color:var(--stop)} .ds-chip:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px}"
     },
     {
       "name": "Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Bare input with a bottom rule and uppercase label.",
-      "html": "<label class=\"ds-field\">Weight<input value=\"82.4\" inputmode=\"decimal\"></label>",
-      "css": ".ds-field { display: grid; gap: 8px; font: 600 .75rem system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #6f6a61; } .ds-field input { font: 1rem system-ui, sans-serif; letter-spacing: 0; color: #1b1a17; background: transparent; border: 0; border-bottom: 1px solid rgba(27, 26, 23, .1); border-radius: 0; padding: 8px 0 10px; font-variant-numeric: tabular-nums; } .ds-field input:focus { outline: none; border-bottom-color: #1b1a17; }"
+      "description": "No box: a bottom rule that turns vermilion on focus.",
+      "html": "<label class=\"ds-field\">Weight (kg)<input class=\"ds-input\" value=\"81.4\"></label>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-field{display:grid;gap:6px;font:600 .875rem var(--sans);color:var(--print-2)} .ds-input{font:500 1.05rem var(--sans);color:var(--print);background:transparent;border:0;border-bottom:1.5px solid var(--edge);border-radius:0;padding:8px 0 9px;min-height:44px;caret-color:var(--stamp)} .ds-input:focus{outline:none;border-bottom-color:var(--stamp)}"
     },
     {
       "name": "Tab Bar",
       "kind": "nav",
       "refersTo": "nav-tab",
-      "description": "Fixed blurred bottom tabs; active tab in ink with a leather dot.",
-      "html": "<nav class=\"ds-tabs\"><button aria-current=\"page\">Today</button><button>Train</button><button>Food</button><button>More</button></nav>",
-      "css": ".ds-tabs { display: flex; justify-content: center; padding: 6px 14px 8px; background: rgba(246, 244, 239, .86); backdrop-filter: blur(18px); border-top: 1px solid rgba(27, 26, 23, .1); } .ds-tabs button { flex: 1; max-width: 96px; height: 46px; border: 0; background: none; color: #6f6a61; font: 600 .75rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; position: relative; cursor: pointer; } .ds-tabs button:hover { color: #1b1a17; } .ds-tabs button[aria-current=\"page\"] { color: #1b1a17; } .ds-tabs button[aria-current=\"page\"]::after { content: \"\"; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #9a5c32; } .ds-tabs button:focus-visible { outline: 2px solid #9a5c32; outline-offset: -2px; }"
+      "description": "Five drawn stroke icons over sentence-case labels; current tab in print ink.",
+      "html": "<nav class=\"ds-tabs\"><button aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\"/><path d=\"M9.6 12.2l1.7 1.7 3.2-3.4\"/></svg>Today</button><button><svg viewBox=\"0 0 24 24\"><path d=\"M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11\"/></svg>Train</button><button><svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"5\" r=\"2.3\"/><path d=\"M6 9.5l6 1 6-1M12 10.5v4.5M12 15l-3 6M12 15l3 6\"/></svg>Body</button></nav>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-tabs{display:flex;justify-content:center;background:color-mix(in srgb,var(--stock) 90%,transparent);border-top:1px solid var(--rule);padding:4px 8px} .ds-tabs button{flex:1;max-width:92px;border:0;background:none;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--print-3);font:700 .75rem var(--sans);border-radius:10px;cursor:pointer} .ds-tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round} .ds-tabs [aria-current=\"page\"]{color:var(--print)} .ds-tabs [aria-current=\"page\"] svg{stroke-width:2.2} .ds-tabs button:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px}"
     },
     {
-      "name": "Notices",
-      "kind": "custom",
-      "refersTo": "notice",
-      "description": "Note, notice and stop alert blocks.",
-      "html": "<div class=\"ds-msgs\"><div class=\"ds-note\">Claude raised your target to 2,150 kcal after this week's review.</div><div class=\"ds-notice\"><b>This pace is aggressive</b><span>A safer plan is 1,900 kcal a day.</span></div><div class=\"ds-alert\">Stop and rest. Chest pain during exercise needs a doctor's check.</div></div>",
-      "css": ".ds-msgs { display: grid; gap: 12px; font: .88rem/1.55 system-ui, sans-serif; } .ds-note, .ds-notice, .ds-alert { border-radius: 12px; padding: 16px 18px; display: grid; gap: 6px; } .ds-note { background: #f5ece3; color: #1b1a17; } .ds-notice { background: #f7efdf; color: #7d5418; } .ds-alert { background: #f8e9e6; color: #8c2f25; }"
-    },
-    {
-      "name": "Exercise Row",
+      "name": "Stamp",
       "kind": "custom",
       "refersTo": "tick",
-      "description": "Signature row: thumbnail, name and dose, circular ink tick.",
-      "html": "<div class=\"ds-ex\"><div class=\"ds-thumb\"></div><div class=\"ds-what\"><b>Incline dumbbell press</b><span>3 × 10 · 22 kg</span></div><button class=\"ds-tick\" aria-pressed=\"false\" aria-label=\"Mark done\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button></div><div class=\"ds-ex done\"><div class=\"ds-thumb\"></div><div class=\"ds-what\"><b>Seated cable row</b><span>3 × 12 · 45 kg</span></div><button class=\"ds-tick\" aria-pressed=\"true\" aria-label=\"Undo\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button></div>",
-      "css": ".ds-ex { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 16px 0; border-bottom: 1px solid rgba(27, 26, 23, .1); font: 15px/1.55 system-ui, sans-serif; color: #1b1a17; } .ds-thumb { width: 60px; aspect-ratio: 1; border-radius: 10px; background: #efebe4; } .ds-what { display: grid; gap: 3px; } .ds-what b { font-weight: 600; font-size: .98rem; line-height: 1.25; } .ds-what span { color: #6f6a61; font-size: .84rem; } .ds-ex.done .ds-what b { color: #6f6a61; text-decoration: line-through; text-decoration-color: rgba(27, 26, 23, .1); } .ds-tick { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(27, 26, 23, .1); background: transparent; cursor: pointer; } .ds-tick svg { width: 15px; height: 15px; stroke: transparent; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .ds-tick:hover { border-color: #6f6a61; } .ds-tick[aria-pressed=\"true\"] { background: #1b1a17; border-color: #1b1a17; } .ds-tick[aria-pressed=\"true\"] svg { stroke: #f6f4ef; } .ds-tick:focus-visible { outline: 2px solid #9a5c32; outline-offset: 3px; }"
+      "description": "Round vermilion stamps with lean and ink grain: ringed for checked in, solid for trained.",
+      "html": "<svg width=\"0\" height=\"0\" style=\"position:absolute\"><filter id=\"ink\" x=\"-5%\" y=\"-5%\" width=\"110%\" height=\"110%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"1.1\" numOctaves=\"2\" seed=\"7\" result=\"noise\"/><feColorMatrix in=\"noise\" type=\"matrix\" values=\"0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.15 1.5\" result=\"speckle\"/><feComposite in=\"SourceGraphic\" in2=\"speckle\" operator=\"in\" result=\"inked\"/><feDisplacementMap in=\"inked\" in2=\"noise\" scale=\"2.4\" xChannelSelector=\"R\" yChannelSelector=\"G\"/></filter></svg><div class=\"ds-stamps\"><span class=\"ds-stamp\" style=\"--r:-7deg\"><svg viewBox=\"0 0 100 100\"><g filter=\"url(#ink)\"><circle cx=\"50\" cy=\"50\" r=\"44\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6\"/><circle cx=\"50\" cy=\"50\" r=\"35\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\"/><g stroke=\"currentColor\"><path d=\"M34 51l11 11 22-24\" fill=\"none\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></g></svg></span><span class=\"ds-stamp ds-land\" style=\"--r:9deg\"><svg viewBox=\"0 0 100 100\"><g filter=\"url(#ink)\"><circle cx=\"50\" cy=\"50\" r=\"47\" fill=\"currentColor\"/><circle cx=\"50\" cy=\"50\" r=\"38\" fill=\"none\" stroke=\"#f3f6f8\" stroke-width=\"2.5\"/><g stroke=\"#f3f6f8\"><path d=\"M34 51l11 11 22-24\" fill=\"none\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></g></svg></span></div>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-stamps{display:flex;gap:16px} .ds-stamp{display:block;width:64px;aspect-ratio:1;color:var(--stamp);transform:rotate(var(--r))} .ds-stamp svg{width:100%;height:100%;overflow:visible} .ds-land{animation:ds-stamp .55s var(--spring) both} @keyframes ds-stamp{0%{transform:scale(1.6) rotate(var(--r));opacity:0;filter:blur(3px)}45%{opacity:1;filter:blur(0)}100%{transform:scale(1) rotate(var(--r));opacity:1}} @media (prefers-reduced-motion:reduce){.ds-land{animation:none}}"
+    },
+    {
+      "name": "Grouped Rows",
+      "kind": "card",
+      "refersTo": "rowlink",
+      "description": "The printed back of the card: print rules above and below, hairlines between, values right.",
+      "html": "<div class=\"ds-rows\"><button class=\"ds-row\"><span>Weight</span><span class=\"ds-val\">81.4 kg</span><i class=\"ds-chev\"></i></button><button class=\"ds-row\"><span>Food<small>2,100 kcal target</small></span><span class=\"ds-val\">On target</span><i class=\"ds-chev\"></i></button></div>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-rows{display:grid;border-block:1.5px solid var(--print)} .ds-rows>*+*{border-top:1px solid var(--rule)} .ds-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:56px;padding:10px 2px;border:0;background:transparent;text-align:left;font:600 1rem var(--sans);color:var(--print);cursor:pointer} .ds-row small{display:block;color:var(--print-2);font-weight:500;font-size:.85rem} .ds-row:active{background:var(--fill)} .ds-row:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px} .ds-val{color:var(--print-2);font-weight:500;font-size:.95rem} .ds-chev{width:12px;height:12px;border-right:1.8px solid var(--print-3);border-top:1.8px solid var(--print-3);transform:scale(.6) rotate(45deg)}"
+    },
+    {
+      "name": "Stop Block",
+      "kind": "custom",
+      "refersTo": "stop-block",
+      "description": "Square solid crimson, first on the page, reserved for stop messages.",
+      "html": "<section class=\"ds-stop\"><h2>Stop training until you are checked</h2><p>Chest pain during exercise should be checked by a doctor before you train again.</p><button>I've been checked, or it passed</button></section>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-stop{background:var(--stop);color:var(--stop-ink);border-radius:0;padding:20px;display:grid;gap:10px;font-family:var(--sans)} .ds-stop h2{margin:0;font:700 1.3rem/1.3 var(--sans)} .ds-stop p{margin:0;font-size:.97rem;line-height:1.5} .ds-stop button{font:650 .95rem/1 var(--sans);border-radius:10px;padding:0 18px;min-height:44px;border:1.5px solid var(--edge);background:transparent;color:var(--print);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .18s var(--out),background .2s,color .2s;justify-self:start;border-color:rgba(255,255,255,.7);color:var(--stop-ink)} .ds-stop button:focus-visible{outline:2.5px solid #fff;outline-offset:3px}"
+    },
+    {
+      "name": "Pencil Note and Notice",
+      "kind": "card",
+      "refersTo": "pencil-note",
+      "description": "Claude writes in graphite; caution is an outlined print-ink notice.",
+      "html": "<div class=\"ds-pencil\"><b>From your coach</b><span>Add 2.5 kg to the squat next week.</span><span class=\"ds-by\">Next review in 6 days</span></div><div class=\"ds-notice\"><b>This pace is aggressive</b><span>A safer plan is 2,100 kcal a day.</span></div>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-pencil,.ds-notice{display:grid;gap:6px;padding:14px 16px;font:400 .95rem/1.5 var(--sans);margin-bottom:12px} .ds-pencil{color:var(--pencil);background:var(--pencil-soft);border-radius:12px} .ds-pencil b{color:var(--print)} .ds-by{font-size:.84rem;text-decoration:underline wavy var(--rule);text-underline-offset:4px} .ds-notice{border:1.5px solid var(--print);color:var(--print);border-radius:0}"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Print-ink pill near the thumb; failed saves stay in print ink.",
+      "html": "<div class=\"ds-toast\">Weight saved.<button>Undo</button></div>",
+      "css": ":host{--stock:#e5ecf1;--sheet:#f3f6f8;--print:#13294b;--print-2:#44566f;--print-3:#5f6f85;--rule:rgba(19,41,75,.16);--edge:#74839a;--fill:rgba(19,41,75,.06);--stamp:#d8431b;--pencil:#545a62;--pencil-soft:rgba(84,90,98,.08);--stop:#a8132b;--stop-ink:#fff;--on-print:#f3f6f8;--sans:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--num:\"Avenir Next Condensed\",\"SF Pro Display\",\"Arial Narrow\",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1)} .ds-toast{display:inline-flex;align-items:center;gap:12px;background:var(--print);color:var(--on-print);padding:6px 6px 6px 18px;border-radius:99px;font:600 .92rem var(--sans)} .ds-toast button{min-height:36px;padding:0 14px;border:0;border-radius:99px;background:color-mix(in srgb,var(--on-print) 22%,transparent);color:var(--on-print);font:650 .9rem var(--sans);cursor:pointer} .ds-toast button:focus-visible{outline:2.5px solid var(--stamp);outline-offset:3px}"
     }
   ],
   "narrative": {
-    "northStar": "The Training Journal",
-    "overview": "All For One looks like a well-kept personal notebook: ivory paper, dark ink, hairline rules, totals set in a book serif. It is a private record its one owner opens every day, so it is calm, legible and quick, not loud or gamified. The pages are mostly ink on paper; colour shows up only when it means something (done, rest, caution, stop), and the single warm accent, Tanned Leather, is used about as sparingly as a bookmark ribbon.\n\nThe density is that of a phone journal: one narrow column (480px max), generous margins, small precise controls, and numbers in tabular figures so weights and reps line up. Serif carries meaning (headlines, totals, the day's workout title, the effort win line); the system sans carries the work (labels, buttons, body). Small uppercase tracked labels act like the printed headings of a ruled page.\n\nThe one exception to the restraint is the bear cub, a toon-shaded companion drawn in its own palette. It earns that exception by being rare: it appears only at moments worth marking, in a slot of its own, and is still the rest of the time.",
+    "northStar": "The Attendance Card",
+    "overview": "The app is the owner's attendance card. Showing up earns a stamp, and the card is the record. It is printed in two spot colours on card stock: Prussian-blue print ink carries every rule, word and number, and vermilion stamp ink appears only where the owner did something (a check-in, a finished set, a trained day). Claude's notes are written in graphite pencil beside the print. It refuses both the cream journal it replaced and the black-and-neon fitness dashboard.\n\nStructure comes from printing, not from boxes: 1.5px print-ink rules above and below each part of the card, hairline rules between rows, and dotted perforation tear lines between sections. Type is the phone's own bold sans, with a condensed face for numerals and big titles so a day count or a weight reads at a glance mid-set. The column is a single 480px phone card used with one hand.\n\nMotion is felt, not seen: screens push and pop sideways, the exercise thumbnail grows into the set-mode photo, the sheet slides up, and a stamp lands with a short spring. All of it is cut under reduced motion.",
     "keyCharacteristics": [
-      "Ivory paper and near-black ink; light and dark themes are first-class.",
-      "Hairline borders (10–12% ink) do most of the structuring; shadows are faint.",
-      "Serif for headlines and numbers, system sans for everything operational.",
-      "Small uppercase tracked labels as section markers.",
-      "Ink-filled pills and circles for \"selected\" and \"done\"; no colour fills for state.",
-      "One leather accent, plus semantic tints for good, warning and stop.",
-      "The bear's colours appear nowhere but the bear, and the bear appears only at moments."
+      "Two inks on card stock: print for structure and type, stamp for what the owner did, pencil for Claude.",
+      "Printed rules (1.5px print, 1px hairline) and perforation lines instead of shadowed cards.",
+      "Round stamps with a per-day lean and ink grain; ringed means checked in, solid means trained.",
+      "A square crimson block for stop messages, the one shape and colour nothing else may use.",
+      "Bold system sans plus condensed numerals; no web fonts, no dependencies.",
+      "44px minimum targets throughout; the main actions are 52-56px.",
+      "Light card stock and night-blue stock are both first-class, swapped by `prefers-color-scheme`."
     ],
     "rules": [
       {
-        "name": "The Ink-Means-Chosen Rule",
-        "body": "Selected and done states are shown by filling with ink (`ink` background, `paper` text). Never use leather or a semantic colour to mark a selection.",
+        "name": "The Two Inks Rule",
+        "body": "Print ink is the system; stamp ink is the owner's hand. Vermilion marks only what the owner did or is doing (stamps, ticks, set marks, their data points, focus and caret). Never use it for labels, loading, plan status or decoration.",
         "section": "colors"
       },
       {
-        "name": "The Bookmark Rule",
-        "body": "Tanned Leather is a ribbon, not a theme. It marks focus, links and one active indicator per view; it never fills a button or a large surface (only its soft tint may back a note card).",
+        "name": "The Stop Is Crimson Rule",
+        "body": "Crimson belongs to stop messages and the Warning signs chips alone. Caution is an outlined print-ink notice; a failed save is the print-ink toast reading \"Not saved.\"; neither is ever crimson.",
         "section": "colors"
       },
       {
-        "name": "The Cub's Colours Rule",
-        "body": "The bear's colours belong to the bear alone. UI chrome, buttons, charts and icons never borrow them.",
-        "section": "colors"
-      },
-      {
-        "name": "The Stop Is Unmistakable Rule",
-        "body": "Oxblood is reserved for stop messages and errors. Caution uses Tobacco. The two must never be swapped or blended, and a stop message is never softened into a notice.",
-        "section": "colors"
-      },
-      {
-        "name": "The Serif-For-Meaning Rule",
-        "body": "Serif is for headlines and numbers the owner reads as results. Controls, labels and running text stay in the system sans.",
+        "name": "The Condensed Numbers Rule",
+        "body": "Any number the owner reads as a result (day count, weight, reps, effort, stats) sets in the condensed face at 700-800. Words stay in the system sans.",
         "section": "typography"
       },
       {
-        "name": "The Tabular Figures Rule",
-        "body": "All numbers render with tabular figures (set on `body`) so columns of weights, reps and dates align.",
+        "name": "The Sentence Case Rule",
+        "body": "Headings and labels are sentence case at normal tracking. The only capitals in the system are the words around the rim of the finish stamp, because that is what a rubber stamp carries.",
         "section": "typography"
       },
       {
-        "name": "The Hairline-First Rule",
-        "body": "Separate with a 1px Hairline before reaching for a shadow or a fill. A new surface earns a shadow only if it floats over scrolling content.",
+        "name": "The Printed Rule Rule",
+        "body": "A group is bounded by a 1.5px print rule above and below (`border-block`) with 1px hairlines between its rows. Never wrap content in a shadowed or tinted card.",
         "section": "elevation"
+      },
+      {
+        "name": "The Two Raised Surfaces Rule",
+        "body": "Only the Log today sheet and the sign-in card are raised. Anything else that wants elevation is printed on the card instead.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Round Stamp, Square Stop Rule",
+        "body": "Stamps are always round; stop messages are always square. Never round a stop block or square a stamp.",
+        "section": "shapes"
       }
     ],
     "dos": [
-      "**Do** mark selected and completed states by filling with Ink and inverting text to Ivory Paper.",
-      "**Do** separate list items and sections with a 1px Hairline (`line`) before adding boxes or shadows.",
-      "**Do** set headlines, totals and stepper values in the serif at weight 500 with slight negative tracking.",
-      "**Do** keep every new colour paired with a `-dark` counterpart and swap it under `prefers-color-scheme: dark`.",
-      "**Do** make every tap target at least 44px, extending small controls with an invisible hit area; the app is used mid-set.",
-      "**Do** ask twice before anything destructive that cannot be undone, and offer Undo for anything that can.",
-      "**Do** honour `prefers-reduced-motion`: every animation and transition switches off, and exercise photos show only the first frame.",
-      "**Do** keep motion short and physical: 0.15–0.5s fades, a .3s pop on tick, the bear's brief settle."
+      "Do keep vermilion for what the owner did or is doing: stamps, ticks, set marks, their data points, focus ring and caret.",
+      "Do bound groups with 1.5px print rules above and below and 1px hairlines between rows, and separate sections with perforation lines.",
+      "Do make every stamp round, give it a per-day lean and pass it through the `#ink` filter.",
+      "Do set results in the condensed numeral face at 700-800 with tabular figures.",
+      "Do pair every new colour with a `-dark` counterpart under `prefers-color-scheme: dark`.",
+      "Do make every target at least 44px; main actions are 52-56px because the app is used mid-set.",
+      "Do keep motion felt, not seen: .32s push and pop view transitions, the .4s hero morph into set mode, the .55s spring stamp landing, the .38s sheet slide, and none of it under `prefers-reduced-motion`.",
+      "Do ask twice before anything that cannot be undone, and offer Undo for anything that can."
     ],
     "donts": [
-      "**Don't** use the bear's colours, `#ff5a1f`, or any saturated orange in UI chrome, buttons, charts or illustrations.",
-      "**Don't** put the bear on every screen, over data, or in a place where it keeps animating; it is for moments.",
-      "**Don't** set any text below 12px or muted text below 4.5:1.",
-      "**Don't** fill buttons or large surfaces with Tanned Leather; it marks focus, links and the active indicator only.",
-      "**Don't** use Oxblood for anything but stop messages and errors, or style a stop message as a notice.",
-      "**Don't** load web fonts; the system serif and sans are the faces.",
-      "**Don't** box inputs; fields are a single bottom rule.",
-      "**Don't** add heavy shadows to static cards; only floating sticky controls get a pronounced lift.",
-      "**Don't** widen the column beyond 480px or introduce multi-column desktop layouts."
+      "Don't use crimson for anything but stop messages and the Warning signs chips; network errors, failed saves and caution stay in print ink.",
+      "Don't round a stop block, soften it into a notice, or show a stamp or win line while one is open.",
+      "Don't wrap content in shadowed or tinted cards; only the Log today sheet and the sign-in card are raised.",
+      "Don't use vermilion for labels, plan status, loading or decoration.",
+      "Don't add uppercase tracked labels or kickers above headings; headings are sentence case.",
+      "Don't load web fonts or add dependencies; the system sans and the condensed stack are the faces.",
+      "Don't box inputs; a field is a single bottom rule.",
+      "Don't widen the column beyond 480px or add a desktop multi-column layout."
     ]
   }
 }

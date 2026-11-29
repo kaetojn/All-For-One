@@ -1,349 +1,420 @@
 ---
 name: All For One
-description: A private training journal on ivory paper, kept in ink, with a bear cub who turns up for the good moments.
+description: The owner's attendance card. Two-colour print on card stock, a round vermilion stamp for every day they show up.
 colors:
-  paper: "#f6f4ef"
-  card: "#fffefb"
-  ink: "#1b1a17"
-  muted: "#6f6a61"
-  faint: "#efebe4"
-  line: "rgba(27, 26, 23, .1)"
-  leather: "#9a5c32"
-  leather-soft: "#f5ece3"
-  amber: "#c99a5b"
-  good: "#4d7f69"
-  good-soft: "#ebf1ec"
-  warn: "#7d5418"
-  warn-bg: "#f7efdf"
-  stop: "#8c2f25"
-  stop-bg: "#f8e9e6"
-  paper-dark: "#121110"
-  card-dark: "#1a1917"
-  ink-dark: "#f1ede6"
-  muted-dark: "#948e84"
-  faint-dark: "#24221f"
-  line-dark: "rgba(241, 237, 230, .12)"
-  leather-dark: "#cf9a6c"
-  leather-soft-dark: "#2b2119"
-  good-dark: "#86b8a0"
-  good-soft-dark: "#1b2621"
-  warn-dark: "#e2bd7e"
-  warn-bg-dark: "#2b2418"
-  stop-dark: "#f0a79c"
-  stop-bg-dark: "#331c19"
-  bear-fur: "#b98250"
-  bear-cream: "#f4e4c9"
-  bear-ink: "#2a211c"
-  bear-band: "#5f8f79"
-  bear-blush: "#e59f8c"
+  stock: "#e5ecf1"
+  sheet: "#f3f6f8"
+  print: "#13294b"
+  print-2: "#44566f"
+  print-3: "#5f6f85"
+  rule: "rgba(19, 41, 75, .16)"
+  edge: "#74839a"
+  fill: "rgba(19, 41, 75, .06)"
+  on-print: "#f3f6f8"
+  stamp: "#d8431b"
+  stamp-text: "#b3340d"
+  stamp-soft: "rgba(216, 67, 27, .1)"
+  pencil: "#545a62"
+  pencil-soft: "rgba(84, 90, 98, .08)"
+  stop: "#a8132b"
+  stop-ink: "#ffffff"
+  stock-dark: "#0d1524"
+  sheet-dark: "#142036"
+  print-dark: "#e3eaf3"
+  print-2-dark: "#a3b3c8"
+  print-3-dark: "#8c9db4"
+  rule-dark: "rgba(227, 234, 243, .15)"
+  edge-dark: "#7d8ea6"
+  fill-dark: "rgba(227, 234, 243, .06)"
+  on-print-dark: "#0d1524"
+  stamp-dark: "#ff6a3d"
+  stamp-text-dark: "#ff8b66"
+  stamp-soft-dark: "rgba(255, 106, 61, .14)"
+  pencil-dark: "#b4bac2"
+  pencil-soft-dark: "rgba(180, 186, 194, .08)"
+  stop-dark: "#c41e3a"
+  stop-ink-dark: "#ffffff"
 typography:
   display:
-    fontFamily: 'ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif'
-    fontSize: "2.3rem"
-    fontWeight: 500
-    lineHeight: 1.05
-    letterSpacing: "-0.025em"
-  headline:
-    fontFamily: 'ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif'
-    fontSize: "2rem"
-    fontWeight: 500
-    lineHeight: 1.12
+    fontFamily: '"Avenir Next Condensed", "SF Pro Display", "Arial Narrow", system-ui, sans-serif'
+    fontSize: "3rem"
+    fontWeight: 800
+    lineHeight: 0.95
     letterSpacing: "-0.02em"
-  title:
-    fontFamily: 'ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif'
-    fontSize: "1.3rem"
-    fontWeight: 500
-    lineHeight: 1.2
+  headline:
+    fontFamily: '"Avenir Next Condensed", "SF Pro Display", "Arial Narrow", system-ui, sans-serif'
+    fontSize: "2.1rem"
+    fontWeight: 800
+    lineHeight: 1.02
+    letterSpacing: "-0.015em"
+  numeral:
+    fontFamily: '"Avenir Next Condensed", "SF Pro Display", "Arial Narrow", system-ui, sans-serif'
+    fontSize: "2rem"
+    fontWeight: 800
+    lineHeight: 1
     letterSpacing: "-0.01em"
-  stat:
-    fontFamily: 'ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif'
-    fontSize: "1.7rem"
-    fontWeight: 500
+    fontFeature: '"tnum"'
+  page-title:
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "1.9rem"
+    fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.02em"
+  title:
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "1.06rem"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "-0.005em"
   body:
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: "15px"
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "16px"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.5
     fontFeature: '"tnum"'
   label:
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: "0.75rem"
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "0.875rem"
     fontWeight: 600
-    letterSpacing: "0.14em"
+    lineHeight: 1.4
   button:
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: "0.9rem"
-    fontWeight: 600
-    letterSpacing: "0.01em"
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "0.95rem"
+    fontWeight: 650
+  tab:
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    fontSize: "0.75rem"
+    fontWeight: 700
 rounded:
-  sm: "8px"
-  button: "10px"
-  md: "12px"
-  stage: "14px"
-  card: "18px"
-  pill: "99px"
-spacing:
-  xs: "6px"
+  square: "0"
+  focus: "6px"
   sm: "10px"
-  md: "14px"
-  lg: "18px"
-  xl: "22px"
-  card: "24px"
+  md: "12px"
+  card: "16px"
+  sheet: "20px"
+  pill: "99px"
+  round: "50%"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "14px"
+  xl: "20px"
+  section: "28px"
 components:
-  button-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
-    typography: "{typography.button}"
-    rounded: "{rounded.button}"
-    padding: "0 20px"
-    height: "44px"
-  button-go:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
-    typography: "{typography.button}"
-    rounded: "{rounded.button}"
-    padding: "0 20px"
-    height: "48px"
   button-secondary:
     backgroundColor: "transparent"
-    textColor: "{colors.ink}"
+    textColor: "{colors.print}"
     typography: "{typography.button}"
-    rounded: "{rounded.button}"
-    padding: "0 20px"
+    rounded: "{rounded.sm}"
+    padding: "0 18px"
+    height: "44px"
+  button-primary:
+    backgroundColor: "{colors.print}"
+    textColor: "{colors.on-print}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sm}"
+    padding: "0 18px"
+    height: "44px"
+  button-go:
+    backgroundColor: "{colors.print}"
+    textColor: "{colors.on-print}"
+    rounded: "{rounded.md}"
+    height: "56px"
+    width: "100%"
+  button-quiet:
+    backgroundColor: "transparent"
+    textColor: "{colors.print-2}"
+    padding: "0 4px"
     height: "44px"
   button-link:
     backgroundColor: "transparent"
-    textColor: "{colors.leather}"
-    padding: "0"
+    textColor: "{colors.print}"
+    padding: "0 2px"
+    height: "44px"
   chip:
     backgroundColor: "transparent"
-    textColor: "{colors.ink}"
+    textColor: "{colors.print}"
     rounded: "{rounded.pill}"
-    padding: "0 15px"
-    height: "34px"
+    padding: "0 16px"
+    height: "44px"
   chip-selected:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
+    backgroundColor: "{colors.print}"
+    textColor: "{colors.on-print}"
     rounded: "{rounded.pill}"
-    padding: "0 15px"
-    height: "34px"
-  card:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.card}"
-    padding: "{spacing.card}"
+    padding: "0 16px"
+    height: "44px"
+  chip-warning:
+    backgroundColor: "transparent"
+    textColor: "{colors.stop}"
+    rounded: "{rounded.pill}"
+    padding: "0 16px"
+    height: "44px"
+  chip-warning-selected:
+    backgroundColor: "{colors.stop}"
+    textColor: "{colors.stop-ink}"
+    rounded: "{rounded.pill}"
+    padding: "0 16px"
+    height: "44px"
   input:
     backgroundColor: "transparent"
-    textColor: "{colors.ink}"
-    rounded: "0"
-    padding: "8px 0 10px"
-  notice:
-    backgroundColor: "{colors.warn-bg}"
-    textColor: "{colors.warn}"
-    rounded: "{rounded.md}"
-    padding: "16px 18px"
-  alert:
-    backgroundColor: "{colors.stop-bg}"
+    textColor: "{colors.print}"
+    rounded: "{rounded.square}"
+    padding: "8px 0 9px"
+    height: "44px"
+  rowlink:
+    backgroundColor: "transparent"
+    textColor: "{colors.print}"
+    rounded: "{rounded.square}"
+    padding: "10px 2px"
+    height: "56px"
+  stop-block:
+    backgroundColor: "{colors.stop}"
+    textColor: "{colors.stop-ink}"
+    rounded: "{rounded.square}"
+    padding: "20px"
+  stop-inline:
+    backgroundColor: "transparent"
     textColor: "{colors.stop}"
+    rounded: "{rounded.square}"
+    padding: "14px 16px"
+  notice:
+    backgroundColor: "transparent"
+    textColor: "{colors.print}"
+    rounded: "{rounded.square}"
+    padding: "14px 16px"
+  pencil-note:
+    backgroundColor: "{colors.pencil-soft}"
+    textColor: "{colors.pencil}"
     rounded: "{rounded.md}"
-    padding: "16px 18px"
-  note:
-    backgroundColor: "{colors.leather-soft}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
-    padding: "16px 18px"
+    padding: "14px 16px"
   tick:
     backgroundColor: "transparent"
-    rounded: "50%"
-    size: "36px"
-  tick-done:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
-    rounded: "50%"
-    size: "36px"
+    rounded: "{rounded.round}"
+    size: "52px"
+  set-mark:
+    backgroundColor: "transparent"
+    textColor: "{colors.print-2}"
+    rounded: "{rounded.round}"
+    size: "48px"
+  stepper-button:
+    backgroundColor: "transparent"
+    textColor: "{colors.print}"
+    rounded: "{rounded.round}"
+    size: "56px"
+  effort-cell:
+    backgroundColor: "transparent"
+    textColor: "{colors.print}"
+    typography: "{typography.numeral}"
+    rounded: "{rounded.sm}"
+    height: "52px"
+  effort-cell-selected:
+    backgroundColor: "{colors.print}"
+    textColor: "{colors.on-print}"
+    rounded: "{rounded.sm}"
+    height: "52px"
   nav-tab:
     backgroundColor: "transparent"
-    textColor: "{colors.muted}"
-    typography: "{typography.label}"
-    height: "46px"
+    textColor: "{colors.print-3}"
+    typography: "{typography.tab}"
+    rounded: "{rounded.sm}"
+    height: "54px"
   nav-tab-active:
-    textColor: "{colors.ink}"
+    textColor: "{colors.print}"
+  toast:
+    backgroundColor: "{colors.print}"
+    textColor: "{colors.on-print}"
+    rounded: "{rounded.pill}"
+    padding: "10px 18px"
+  sheet:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.print}"
+    rounded: "{rounded.sheet}"
+    padding: "10px 20px 22px"
+  auth-card:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.print}"
+    rounded: "{rounded.card}"
+    padding: "30px 26px"
 ---
 
 # Design System: All For One
 
 ## Overview
 
-**Creative North Star: "The Training Journal"**
+**Creative North Star: "The Attendance Card"**
 
-All For One looks like a well-kept personal notebook: ivory paper, dark ink, hairline rules, totals set in a book serif. It is a private record its one owner opens every day, so it is calm, legible and quick, not loud or gamified. The pages are mostly ink on paper; colour shows up only when it means something (done, rest, caution, stop), and the single warm accent, Tanned Leather, is used about as sparingly as a bookmark ribbon.
+The app is the owner's attendance card. Showing up earns a stamp, and the card is the record. It is printed in two spot colours on card stock: Prussian-blue print ink carries every rule, word and number, and vermilion stamp ink appears only where the owner did something (a check-in, a finished set, a trained day). Claude's notes are written in graphite pencil beside the print. It refuses both the cream journal it replaced and the black-and-neon fitness dashboard.
 
-The density is that of a phone journal: one narrow column (480px max), generous margins, small precise controls, and numbers in tabular figures so weights and reps line up. Serif carries meaning (headlines, totals, the day's workout title, the effort win line); the system sans carries the work (labels, buttons, body). Small uppercase tracked labels act like the printed headings of a ruled page.
+Structure comes from printing, not from boxes: 1.5px print-ink rules above and below each part of the card, hairline rules between rows, and dotted perforation tear lines between sections. Type is the phone's own bold sans, with a condensed face for numerals and big titles so a day count or a weight reads at a glance mid-set. The column is a single 480px phone card used with one hand.
 
-The one exception to the restraint is the bear cub, a toon-shaded companion drawn in its own palette. It earns that exception by being rare: it appears only at moments worth marking, in a slot of its own, and is still the rest of the time.
+Motion is felt, not seen: screens push and pop sideways, the exercise thumbnail grows into the set-mode photo, the sheet slides up, and a stamp lands with a short spring. All of it is cut under reduced motion.
 
 **Key Characteristics:**
-- Ivory paper and near-black ink; light and dark themes are first-class.
-- Hairline borders (10–12% ink) do most of the structuring; shadows are faint.
-- Serif for headlines and numbers, system sans for everything operational.
-- Small uppercase tracked labels as section markers.
-- Ink-filled pills and circles for "selected" and "done"; no colour fills for state.
-- One leather accent, plus semantic tints for good, warning and stop.
-- The bear's colours appear nowhere but the bear, and the bear appears only at moments.
+- Two inks on card stock: print for structure and type, stamp for what the owner did, pencil for Claude.
+- Printed rules (1.5px print, 1px hairline) and perforation lines instead of shadowed cards.
+- Round stamps with a per-day lean and ink grain; ringed means checked in, solid means trained.
+- A square crimson block for stop messages, the one shape and colour nothing else may use.
+- Bold system sans plus condensed numerals; no web fonts, no dependencies.
+- 44px minimum targets throughout; the main actions are 52-56px.
+- Light card stock and night-blue stock are both first-class, swapped by `prefers-color-scheme`.
 
 ## Colors
 
-A near-monochrome paper-and-ink palette with one warm leather accent and quiet semantic tints. Every colour has a dark-theme counterpart (the `-dark` tokens), swapped through `prefers-color-scheme`.
+Two spot colours and a pencil on pale card stock, plus one crimson reserved for stopping. Every token has a `-dark` counterpart.
 
 ### Primary
-- **Tanned Leather** (`leather`, dark: `leather-dark`): focus rings, text links, the dot under the active tab, the selected first-run option, chart data points. On a light ground its soft tint (`leather-soft`) backs Claude's notes and the "rest day" anchor card.
+- **Prussian Print** (`print`, dark `print-dark`): all type, every structural rule, primary and go buttons, selected chips and effort cells, the toast, chart lines, the today outline on the card. On dark it inverts to pale print on night stock.
+- **Faded Print** (`print-2`): secondary text, meta lines, row values, field labels. **Pale Print** (`print-3`): weekday letters, past-day numerals, inactive tabs, placeholders, chevrons.
 
 ### Secondary
-- **Worn Brass** (`amber`): streak segments beyond the goal ("extra" days) and celebration sparks. A quieter, yellower cousin of leather; never used for text.
+- **Vermilion Stamp** (`stamp`, dark `stamp-dark`): stamps on the card, ticks, set marks, the done-exercise dots, chart data points (each one a weigh-in the owner made). It also marks where the owner is writing right now: the focus ring, the text caret, the underline of a focused field.
+- **Stamp Text** (`stamp-text`): the darker vermilion used when stamp ink must carry small text. **Stamp Wash** (`stamp-soft`): text selection.
 
-### Semantic
-- **Sage** (`good`, `good-soft`): progress meters and the "workout done" anchor card.
-- **Tobacco** (`warn`, `warn-bg`): `notice` blocks: aggressive-pace warnings and ordinary advice.
-- **Oxblood** (`stop`, `stop-bg`): `alert` blocks for warning-sign symptoms, and form errors.
+### Tertiary
+- **Graphite** (`pencil`, `pencil-soft`): Claude's notes and reviews, written on a faint graphite wash with a wavy hand-ruled underline on the byline; the small "new" dot on tabs and rows.
+
+### Stop
+- **Crimson** (`stop`, `stop-ink` white): the stop block, the inline stop message on the finish screen and Train, and the Warning signs chips.
 
 ### Neutral
-- **Ivory Paper** (`paper`): the page background, and the text colour on ink-filled controls.
-- **Cream Leaf** (`card`): card surfaces, one step lighter than the page.
-- **Ink** (`ink`): all primary text, primary buttons, selected chips and ticks, chart lines.
-- **Pencil** (`muted`): secondary text, captions, labels, inactive tabs, chart axes.
-- **Vellum** (`faint`): image placeholders, code blocks, the 3D stage gradient.
-- **Hairline** (`line`): every border and rule, translucent ink.
-
-### Bear palette (companion only)
-- **Cub** (`bear-fur`, `bear-cream` belly and muzzle, `bear-ink` outline and eyes, `bear-band` sweatband, `bear-blush` cheeks): toon-shaded with an ink outline, so it reads as drawn rather than rendered.
+- **Card Stock** (`stock`): the page. **Sheet** (`sheet`): the Log today sheet, the sign-in card and the knockout inside solid stamps. **Edge** (`edge`): 1.5px control borders, dashed empty rings, perforation dots (3:1 against stock). **Hairline** (`rule`): 1px rules between rows, dashed empty-day rings, chart gridlines. **Tint** (`fill`): image placeholders, pressed rows, meter tracks, code blocks.
 
 ### Named Rules
-**The Ink-Means-Chosen Rule.** Selected and done states are shown by filling with ink (`ink` background, `paper` text). Never use leather or a semantic colour to mark a selection.
+**The Two Inks Rule.** Print ink is the system; stamp ink is the owner's hand. Vermilion marks only what the owner did or is doing (stamps, ticks, set marks, their data points, focus and caret). Never use it for labels, loading, plan status or decoration.
 
-**The Bookmark Rule.** Tanned Leather is a ribbon, not a theme. It marks focus, links and one active indicator per view; it never fills a button or a large surface (only its soft tint may back a note card).
-
-**The Cub's Colours Rule.** The bear's colours belong to the bear alone. UI chrome, buttons, charts and icons never borrow them.
-
-**The Stop Is Unmistakable Rule.** Oxblood is reserved for stop messages and errors. Caution uses Tobacco. The two must never be swapped or blended, and a stop message is never softened into a notice.
+**The Stop Is Crimson Rule.** Crimson belongs to stop messages and the Warning signs chips alone. Caution is an outlined print-ink notice; a failed save is the print-ink toast reading "Not saved."; neither is ever crimson.
 
 ## Typography
 
-**Display Font:** the platform book serif (`ui-serif`, i.e. New York on Apple devices, falling back to Iowan Old Style, Palatino, Georgia)
+**Display Font:** "Avenir Next Condensed" (with SF Pro Display, Arial Narrow, system-ui) for numerals and big titles
 **Body Font:** the platform system sans (`system-ui`, San Francisco on Apple devices)
 
-**Character:** a journal's printed serif for anything worth reading twice, paired with the phone's own sans for everything you tap. No web fonts are loaded; the app inherits the device's best faces.
+**Character:** a printed card's heavy condensed numbers over the phone's own bold sans. No web fonts are loaded; the device's faces are the faces.
 
 ### Hierarchy
-- **Display** (500, 2.3rem, 1.05): today's workout title on the home anchor card.
-- **Headline** (500, 2rem, 1.12, balanced wrap): page `h1`, the day counter; 2.1rem on the celebration screen.
-- **Title** (500, 1.3rem, 1.2): card headings (`h2`).
-- **Stat** (500, 1.7rem, 1.1): headline numbers in stat blocks. A smaller serif (1.1–1.15rem) also sets stepper values, first-run option titles and the post-workout win line.
-- **Body** (400, 15px, 1.55, tabular figures): everything else. Secondary sizes are .84–.92rem.
-- **Label** (600, .75rem, .12–.14em tracking, uppercase, Pencil): section labels (an `h2.label` or a `legend`, so the outline runs h1 then h2), form labels, stepper captions, tab labels. 12px is the floor for any text.
+- **Display** (800, 3rem, 0.95, condensed): the Today day count ("Day 7").
+- **Headline** (800, 2.1rem, 1.02, condensed): today's workout name in the anchor; set-mode exercise names at 2rem.
+- **Numeral** (800, 2rem, 1, condensed, tabular): stat values, stepper values (1.9rem), effort cells (1.25rem), card-day numerals (600, .95rem), set-mark numbers.
+- **Page title** (700, 1.9rem, 1.1, balanced wrap): the `h1` of every other screen.
+- **Title** (700, 1.06rem, 1.3): section headings ("Your card", "Log today"); 1.3rem inside the stop block.
+- **Body** (400, 16px, 1.5, tabular figures): running text; secondary sizes .84-.97rem.
+- **Label** (600, .875rem, Faded Print): field labels and the right-hand note in a section header, in sentence case.
 
 ### Named Rules
-**The Serif-For-Meaning Rule.** Serif is for headlines and numbers the owner reads as results. Controls, labels and running text stay in the system sans.
+**The Condensed Numbers Rule.** Any number the owner reads as a result (day count, weight, reps, effort, stats) sets in the condensed face at 700-800. Words stay in the system sans.
 
-**The Tabular Figures Rule.** All numbers render with tabular figures (set on `body`) so columns of weights, reps and dates align.
+**The Sentence Case Rule.** Headings and labels are sentence case at normal tracking. The only capitals in the system are the words around the rim of the finish stamp, because that is what a rubber stamp carries.
 
 ## Layout
 
-A single centred column, `max-width: 480px`, padded 22px at the sides and respecting safe-area insets top and bottom (bottom padding clears the fixed tab bar: inset + 112px). Sections stack in a grid with a 22px gap; inside cards the gap is 18px, in stacks 14px, between chips 10px.
+One centred column, `max-width: 480px`, with a 20px gutter, safe-area insets top and bottom, and bottom padding that clears the tab bar (inset + 110px). Sections stack 28px apart; each section is a header row (title left, note right, baseline-aligned) over its content at 12px. Stacks use 14px, chips 8px, the card grid 6px by 4px.
 
-There are no breakpoints: the column simply centres on wider screens. Two-up content uses a `split` (two equal columns, 16px gap) or `choice` grid; exercise rows use a three-column grid (60px thumbnail, flexible name, tick). Lists are separated by hairline top rules rather than gaps or boxes.
-
-Full-bleed moments (sign-in, celebration, first run) drop the tab bar and centre content vertically in `100dvh`.
+There are no breakpoints: on desktop the column simply centres on the stock. Two-up content uses equal columns (14px gap). Full-screen modes (set mode, finish, celebration, first run, sign-in) drop the tab bar and fill `100dvh`; their main action sits in a sticky dock at thumb height.
 
 ## Elevation & Depth
 
-Mostly flat, structured by hairlines and tonal steps (page → card). Cards carry one barely-there ambient shadow; the only pronounced shadow is on sticky action buttons that float above the scroll. Status-coloured anchor cards (done, rest) drop the shadow entirely, as if printed on the page.
+Flat print. Depth is conveyed by rules and by the paper itself; nothing on the card casts a shadow. Two surfaces are lifted off the card because they are separate pieces of paper: the Log today sheet and the sign-in card. The sticky go button in a workout dock carries a short lift because it floats over scrolling content.
 
 ### Shadow Vocabulary
-- **Card** (`box-shadow: 0 1px 1px rgba(27,26,23,.03), 0 12px 32px -12px rgba(27,26,23,.1)`; dark: `0 12px 32px -12px rgba(0,0,0,.5)`): every card and the sign-in card.
-- **Layers:** the bear canvas sits in the page at z-index 1, the sticky button at 2, the tab bar at 3, the toast at 5.
-- **Sticky lift** (`box-shadow: 0 10px 30px -8px rgba(27,26,23,.35)`): the sticky "finish" style button pinned near the bottom of a workout.
+- **Lift** (`--lift`; light `0 1px 0 rgba(19,41,75,.05), 0 14px 30px -18px rgba(19,41,75,.35)`, dark `0 14px 30px -16px rgba(0,0,0,.7)`): the sign-in card.
+- **Sheet** (`box-shadow: 0 -10px 40px -10px rgba(0,0,0,.35)` over a `rgba(13,21,36,.42)` backdrop): the Log today sheet.
+- **Dock lift** (`box-shadow: 0 12px 28px -10px rgba(19,41,75,.55)`): the go button inside a sticky dock.
+- **Layers:** dock 2, tab bar 3, busy hairline 6, toast 7.
 
 ### Named Rules
-**The Hairline-First Rule.** Separate with a 1px Hairline before reaching for a shadow or a fill. A new surface earns a shadow only if it floats over scrolling content.
+**The Printed Rule Rule.** A group is bounded by a 1.5px print rule above and below (`border-block`) with 1px hairlines between its rows. Never wrap content in a shadowed or tinted card.
+
+**The Two Raised Surfaces Rule.** Only the Log today sheet and the sign-in card are raised. Anything else that wants elevation is printed on the card instead.
 
 ## Shapes
 
-Soft, consistent corners that tighten as elements get smaller: cards 18px, the 3D stage 14px, notices and image frames 12px, buttons 10px, effort-scale cells and code blocks 8px. Chips, segmented controls, the toast and swatches are full pills or circles. Inputs have no box at all: a single bottom rule, square-cornered. Ticks and stepper buttons are circles.
+Two geometries carry meaning: the circle and the square. Stamps, ticks, set marks, stepper buttons and dots are always round. The stop block, the inline stop message, notices, rows and inputs are square-cornered. Everything operational sits between: buttons and thumbnails 10px, go buttons, demos and pencil notes 12px, the 3D stage and set-mode photo 14px, the sign-in card 16px, the sheet's top corners 20px, chips, the segmented control and the toast full pills. Today's cell on the card is a 10px rounded square outline in 2px print, the one rounded square that is not a control.
+
+Perforation lines are rows of 1px Edge dots every 8px at 55% opacity, drawn between consecutive sections and wherever a part of the card tears off.
+
+### Named Rules
+**The Round Stamp, Square Stop Rule.** Stamps are always round; stop messages are always square. Never round a stop block or square a stamp.
 
 ## Components
 
 ### Buttons
-Small, precise and quiet; they read as printed text in a box until chosen.
-- **Shape:** gently rounded (10px), 44px tall (48px for the main "go" action), 0 20px padding.
-- **Primary / Go:** Ink fill, Ivory Paper text. Go adds .04em tracking.
-- **Secondary (default):** transparent with a Hairline border, Ink text.
-- **Ghost:** no border.
-- **Link:** Tanned Leather text, 35% leather underline offset 4px, no box.
-- **States:** press dims to 65% opacity; focus shows a 2px Tanned Leather ring offset 3px; disabled is 35% opacity.
-- **Hit areas:** controls drawn smaller than 44px (ticks, chips, link buttons, segmented buttons) get an invisible `::before` that extends the tappable area to 44px without changing layout.
-- **Destructive actions ask twice:** the first tap turns the button into a plain statement in Oxblood ("Tap again to discard. Progress is lost.") and it resets after 4 seconds. Deletes that can be reversed (a weight entry, a health note) act at once and offer Undo in the toast instead.
+Printed boxes until pressed; the main action is solid print.
+- **Shape:** 10px corners, 44px tall, 0 18px padding, 1.5px Edge border, 650 weight.
+- **Primary:** Prussian Print fill, on-print text.
+- **Go:** full-width, 56px, 12px corners, 1.05rem; the one main action per screen, at thumb height.
+- **Quiet / Back / Link:** borderless; Link underlines 1.5px in Edge, offset 5px.
+- **States:** press scales to .97 with the `--out` ease; focus shows a 2.5px Vermilion ring offset 3px; disabled is 40% opacity.
+- **Destructive actions ask twice:** the first tap replaces the label with a plain statement ("Tap again to sign out") that resets after 4 seconds. Reversible deletes act at once and offer Undo in the toast.
 
 ### Chips
-- **Style:** 34px pills, Hairline border, Ink text at .86rem/500.
-- **State:** selected chips (via `aria-pressed`) fill with Ink and invert to Paper text. The same pattern drives `choice` pairs, the 1–10 effort scale and the segmented control.
+- **Style:** 44px pills, 1.5px Edge border, Print text at .92rem/600.
+- **State:** `aria-pressed` fills with Print and inverts the text. The same pattern drives choice pairs, the segmented control, first-run options (square rows, 72px) and the 1-10 effort cells (52px, 10px corners, condensed numerals).
+- **Warning signs:** a separate chip group outlined in Crimson; picking one fills it Crimson and shows the inline stop message at once.
 
-### Cards / Containers
-- **Corner Style:** 18px.
-- **Background:** Cream Leaf on Ivory Paper.
-- **Shadow Strategy:** the Card shadow (see Elevation).
-- **Border:** 1px Hairline.
-- **Internal Padding:** 24px, 18px between children. Collapsible cards (`details`) put the padding on the summary row and draw a thin chevron in Pencil.
+### Rows (the card's back)
+Grouped rows read like the printed back of a card: Log today, settings, plan days, lists.
+- **Rowlink:** 56px min, label left in 600, value right in Faded Print, a 12px chevron in Pale Print; pressed rows tint with `fill`. A checked option shows a print checkmark instead of a value.
+- **Rowline / list:** 52px label-value lines; switches are whole-row labels.
+- **Fold:** collapsible plan and meal days rotate the chevron and reveal content inset 2px.
+- Edits save as you go; a changed value keeps a small Graphite dot until seen.
 
 ### Inputs / Fields
-- **Style:** bare: transparent, no box, a single bottom Hairline, 1rem text. Labels above in the uppercase Label style.
-- **Focus:** the bottom rule darkens to Ink. No glow.
-- **Selects:** a custom thin chevron in Pencil.
+- **Style:** no box; transparent with a 1.5px Edge bottom rule, 1.05rem/500 text, square corners, Vermilion caret. Labels sit above in the Label style.
+- **Focus:** the bottom rule turns Vermilion. No glow.
+- **Selects:** a masked chevron in Pale Print.
 
 ### Navigation
-A fixed bottom tab bar: Paper at 86% with an 18px backdrop blur and a Hairline top rule. Tabs are uppercase Label text in Pencil; the current tab turns Ink and gets a 4px Tanned Leather dot beneath it.
+A fixed bottom tab bar: stock at 90% with a 16px backdrop blur and a hairline top rule. Five tabs (Today, Train, Body, Food, You), each a drawn 24px stroke icon (1.8 stroke, round caps) over a .75rem/700 label in Pale Print. The current tab turns Print and its icon strokes thicken to 2.2. The bar keeps its own view-transition name so it never slides with the page. Sub-pages open with a back button naming where they came from.
 
-### Notices
-Three inline message blocks, 12px corners, 16px 18px padding, .88rem:
-- **Note:** Leather Soft tint, Ink text. Claude's notes and explanations.
-- **Notice:** Tobacco on its tint. Advice and pace warnings.
-- **Alert:** Oxblood on its tint. Stop messages after warning-sign symptoms.
+### Notes and messages
+- **Pencil note:** Claude's voice. Graphite on a graphite wash, 12px corners, 14px 16px padding, a bold print title, a wavy hand-ruled underline on the byline; long reviews clamp to four lines until opened.
+- **Notice:** caution in print ink. A 1.5px print outline, square corners, never a fill.
+- **Stop block:** first on the page under the greeting, solid Crimson, square, 20px padding, a 1.3rem title, white text and an outlined white button that asks twice before clearing. It stays across days until acknowledged. When it shows, the anchor collapses to one muted line and no stamp or win line appears.
+- **Inline stop:** a 2px Crimson outline with Crimson text, square, on the finish screen and Train.
 
-### Exercise Row (signature)
-A 60px square looping photo thumbnail (start and end frames alternate every 1.3s), the exercise name in 600 sans with the dose (`3 × 10 · 40 kg`) in Pencil below, and a 36px circular tick (48px hit area) on the right. Ticking fills the circle with Ink, draws a Paper checkmark and pops from 80% scale; the name strikes through in Pencil. Expanding a row reveals a 3:2 demo, a stepper block with one row per value (sets, reps, weight: label left, 44px circular − and + around a serif value), and numbered steps.
+### Stamp (signature)
+A round SVG mark in Vermilion, passed through the shared `#ink` filter (fractal-noise speckle plus a 2.4px displacement) so every stamp has grain and an uneven edge. Each stamp leans between -12 and +12 degrees, seeded by its day or set, so the card looks hand-stamped. **Ringed** (double ring and a checkmark) means checked in or a set done; **solid** (filled disc, knocked-out inner ring and checkmark in Sheet) means trained or an exercise done. The finish stamp is 150px with the words "WORKOUT DONE · date · ALL FOR ONE" around its rim at -9 degrees. A fresh stamp lands: from 1.6x scale and 3px blur to rest in .55s on the `--spring` curve.
 
-### Finish Screen
-One question at a time: a 5 × 2 grid of 48px effort cells, then "How do you feel?" once effort is chosen. Symptoms stay behind a "Something hurt or felt off?" link; when opened, body areas and **Warning signs** are separate groups, and picking a warning sign shows the Oxblood alert at once. A stop result replaces the celebration with "Workout saved" and the alert: no sparks, no bear.
+### Stamp Card (signature)
+Four weeks by seven days, Monday first, between two 1.5px print rules. Past empty days are 1.5px dashed hairline rings with a condensed numeral in Pale Print; future days are blank; today is a 2px print rounded-square outline. A footer line gives the streak and the legend ("Ringed: checked in · Solid: trained").
 
-### Progress Segments (signature)
-A row of 3px rounded bars, one per planned session: Hairline when empty, Ink when done, Worn Brass for sessions beyond the goal. A single 3px Sage meter is used for continuous progress.
+### Anchor
+Today's one job between print rules: the workout name in the Headline style, a meta line, and the go button. When done it shows the solid stamp at 76px to the right. Rest days offer a link-style bonus session.
 
-### Bear Cub (signature)
-A toon-shaded 3D bear with an ink outline (`public/mascot.js`), drawn on a canvas that stands on any element marked `data-mascot`. It appears in three places only: 64px at the right of the Today greeting when a workout is done today or the streak hits a milestone (3, 7, 14, 21, 30, 60, 100 days and on), and 150px on the celebration screen. Never on the workout list, sign-in, first run or locked cards, never over data, and never when a stop warning is showing. It waves on arrival, cheers on finish, breathes for about six seconds after appearing or reacting, then holds still and stops drawing. Under reduced motion it is drawn once in its resting pose.
+### Set mode (signature)
+One exercise, full screen: a 16:9 demo (the list thumbnail morphs into it as the `hero` view transition), the condensed name with a solid stamp once done, a row of 48px dashed set marks that are stamped one by one, steppers (56px round minus and plus around a 1.9rem condensed value, between print rules), a "How to do it" fold, and a sticky dock whose go button names the next set.
+
+### Log today sheet
+A native `dialog` that slides up from the bottom in .38s on `--out`: Sheet paper, 20px top corners, a 40px grab bar, max 92dvh. The toast moves inside it while it is open.
 
 ### Toast
-An Ink pill near the bottom, above the tab bar and sticky button (in the thumb zone, clear of the workout progress bar), Paper text at .84rem, rising 16px and fading in. With an Undo action it carries a small pill button and stays for 6 seconds instead of 2.8.
+A Print pill with on-print text, .92rem/600, rising 16px near the thumb (inset + 84px); on workout screens and inside the sheet it drops from the top instead. Failed saves reuse the same print pill prefixed "Not saved." and stay 5 seconds; with Undo it carries a translucent pill button and stays 6.
+
+### Body figure
+Pre-drawn pencil figures (`public/figures.js`), nine per sex, picked by body fat and build, shown front, side and back in a swipeable strip printed on a pale insert (#e9eef2) between print rules in both themes, because the drawings are pencil on white paper and are multiplied onto it. Now and Goal are separate views; Goal adds the goal stats, the projection line and the goal-shape sliders.
+
+### Busy hairline
+A 2px bar across the top edge that appears only after a request has taken 250ms.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** mark selected and completed states by filling with Ink and inverting text to Ivory Paper.
-- **Do** separate list items and sections with a 1px Hairline (`line`) before adding boxes or shadows.
-- **Do** set headlines, totals and stepper values in the serif at weight 500 with slight negative tracking.
-- **Do** keep every new colour paired with a `-dark` counterpart and swap it under `prefers-color-scheme: dark`.
-- **Do** make every tap target at least 44px, extending small controls with an invisible hit area; the app is used mid-set.
-- **Do** ask twice before anything destructive that cannot be undone, and offer Undo for anything that can.
-- **Do** honour `prefers-reduced-motion`: every animation and transition switches off, and exercise photos show only the first frame.
-- **Do** keep motion short and physical: 0.15–0.5s fades, a .3s pop on tick, the bear's brief settle.
+- **Do** keep vermilion for what the owner did or is doing: stamps, ticks, set marks, their data points, focus ring and caret.
+- **Do** bound groups with 1.5px print rules above and below and 1px hairlines between rows, and separate sections with perforation lines.
+- **Do** make every stamp round, give it a per-day lean and pass it through the `#ink` filter.
+- **Do** set results in the condensed numeral face at 700-800 with tabular figures.
+- **Do** pair every new colour with a `-dark` counterpart under `prefers-color-scheme: dark`.
+- **Do** make every target at least 44px; main actions are 52-56px because the app is used mid-set.
+- **Do** keep motion felt, not seen: .32s push and pop view transitions, the .4s hero morph into set mode, the .55s spring stamp landing, the .38s sheet slide, and none of it under `prefers-reduced-motion`.
+- **Do** ask twice before anything that cannot be undone, and offer Undo for anything that can.
 
 ### Don't:
-- **Don't** use the bear's colours, `#ff5a1f`, or any saturated orange in UI chrome, buttons, charts or illustrations.
-- **Don't** put the bear on every screen, over data, or in a place where it keeps animating; it is for moments.
-- **Don't** set any text below 12px or muted text below 4.5:1.
-- **Don't** fill buttons or large surfaces with Tanned Leather; it marks focus, links and the active indicator only.
-- **Don't** use Oxblood for anything but stop messages and errors, or style a stop message as a notice.
-- **Don't** load web fonts; the system serif and sans are the faces.
-- **Don't** box inputs; fields are a single bottom rule.
-- **Don't** add heavy shadows to static cards; only floating sticky controls get a pronounced lift.
-- **Don't** widen the column beyond 480px or introduce multi-column desktop layouts.
+- **Don't** use crimson for anything but stop messages and the Warning signs chips; network errors, failed saves and caution stay in print ink.
+- **Don't** round a stop block, soften it into a notice, or show a stamp or win line while one is open.
+- **Don't** wrap content in shadowed or tinted cards; only the Log today sheet and the sign-in card are raised.
+- **Don't** use vermilion for labels, plan status, loading or decoration.
+- **Don't** add uppercase tracked labels or kickers above headings; headings are sentence case.
+- **Don't** load web fonts or add dependencies; the system sans and the condensed stack are the faces.
+- **Don't** box inputs; a field is a single bottom rule.
+- **Don't** widen the column beyond 480px or add a desktop multi-column layout.

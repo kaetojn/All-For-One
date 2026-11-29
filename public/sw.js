@@ -1,6 +1,36 @@
-// Service worker: shows reminders. The push itself carries no text; the words are fetched from the app.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Service worker: keeps the app shell opening without signal, and shows reminders.
+// The API is never cached: data always comes from the server, and a failed save says so.
+const SHELL = 'shell-v3';
+const FILES = ['/', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key !== SHELL && key !== 'exercises') await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/.well-known/')) return;
+  // Exercise photos never change: keep each one after its first view.
+  if (url.pathname.startsWith('/exercises/')) {
+    event.respondWith(caches.open('exercises').then(async (c) => (await c.match(req)) || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; })));
+    return;
+  }
+  // The shell: the network first so updates land at once, the saved copy when there is no signal.
+  const key = req.mode === 'navigate' ? '/' : req;
+  event.respondWith(fetch(req).then((res) => {
+    if (res.ok && (req.mode === 'navigate' || FILES.includes(url.pathname) || url.pathname.endsWith('.js'))) caches.open(SHELL).then((c) => c.put(key, res.clone()));
+    return res;
+  }).catch(async () => (await caches.match(key)) || Response.error()));
+});
+
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     let note = { title: 'All For One', body: 'Time to check in.' };

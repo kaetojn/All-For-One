@@ -35,7 +35,7 @@ export const GOALS = ['fat_loss', 'strength', 'consistency', 'general_health'];
 // What the exercise library calls each kind of kit. Bodyweight moves are always available.
 export const EQUIPMENT = ['dumbbell', 'barbell', 'kettlebells', 'bands', 'cable', 'machine', 'e-z curl bar', 'exercise ball', 'medicine ball', 'foam roll', 'other'];
 
-const PROFILE_COLUMNS = ['sex', 'birth_year', 'height_cm', 'activity', 'units', 'timezone', 'review_cadence', 'fitness_level', 'minutes', 'days_per_week', 'primary_goal', 'equipment', 'onboarded_at', 'show_all', 'conditions', 'nudge_times', 'skin_tone', 'diet', 'store', 'postal', 'weekly_budget', 'household', 'build'];
+const PROFILE_COLUMNS = ['sex', 'birth_year', 'height_cm', 'activity', 'units', 'timezone', 'review_cadence', 'fitness_level', 'minutes', 'days_per_week', 'primary_goal', 'equipment', 'onboarded_at', 'show_all', 'conditions', 'nudge_times', 'skin_tone', 'diet', 'store', 'postal', 'weekly_budget', 'household', 'build', 'stop_cleared_at'];
 export const BUILDS = ['lean', 'muscular', 'bodybuilder'];
 const JSON_COLUMNS = ['equipment', 'conditions', 'nudge_times', 'diet'];
 export const DIETS = ['vegetarian', 'vegan', 'pescatarian', 'no dairy', 'no gluten', 'no red meat', 'no pork', 'halal', 'kosher', 'low fat', 'low sodium', 'low sugar'];
@@ -111,6 +111,8 @@ export async function updateProfile(db, uid, input) {
   if ('postal' in input) next.postal = input.postal ? String(input.postal).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7) : null;
   if ('weekly_budget' in input) next.weekly_budget = num(input.weekly_budget, 'Weekly budget', 10, 5000, { optional: true });
   if ('household' in input) next.household = num(input.household, 'Household size', 1, 12, { integer: true });
+  // Acknowledging a stop message (after being checked, or once it passed) clears it from Today.
+  if (input.stop_cleared) next.stop_cleared_at = new Date().toISOString();
   if (input.onboarded && !next.onboarded_at) next.onboarded_at = new Date().toISOString();
   const stored = { ...next, show_all: next.show_all ? 1 : 0 };
   for (const c of JSON_COLUMNS) stored[c] = JSON.stringify(next[c] || []);

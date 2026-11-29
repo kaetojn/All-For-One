@@ -443,7 +443,7 @@ test('photos: stored privately, estimated when a key is set, owner only', async 
   await photos.deletePhoto(db, env, uid, body.id);
 });
 
-test('3D body numbers: defaults, projection toward the goal, overrides', async () => {
+test('body shape numbers: defaults, projection toward the goal, overrides', async () => {
   const { defaultMeasurements, projectGoal } = await import('../worker/body.js');
   const d = defaultMeasurements('male', 180, 90);
   assert.ok(d.waist > 85 && d.waist < 110, String(d.waist));
@@ -507,4 +507,28 @@ test('the body figure is the drawing nearest the body fat, with build only once 
   for (const sex of ['male', 'female']) for (const key of ['A', 'B', 'C', 'D1', 'D2', 'D3', 'E1', 'E2', 'E3']) for (const v of VIEWS) {
     assert.ok(existsSync(new URL(`../public/figures/${sex}/${key}-${v}.webp`, import.meta.url)), `${sex} ${key} ${v}`);
   }
+});
+
+test('a warning sign stays on Today until it is acknowledged, and the stamp card marks the days', async () => {
+  const a = app();
+  await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' });
+  const home = (await a.call('POST', '/api/onboarding', ANSWERS)).data;
+  assert.equal(home.stop, null);
+  assert.equal(home.card.days[home.today], 'c', 'the onboarding weigh-in stamps today as a check-in');
+  assert.equal(new Date(home.card.start + 'T00:00:00Z').getUTCDay(), 1, 'the card starts on a Monday');
+
+  const s = (await a.call('POST', '/api/workout/start', {})).data;
+  await a.call('POST', `/api/workout/${s.id}/finish`, { effort: 6, symptoms: ['Knee'] });
+  let state = (await a.call('GET', '/api/state')).data;
+  assert.equal(state.stop, null, 'an ordinary symptom is advice, not a stop');
+  assert.equal(state.card.days[state.today], 'w', 'a workout day gets the solid stamp');
+
+  const s2 = (await a.call('POST', '/api/workout/start', { day_index: 1 })).data;
+  await a.call('POST', `/api/workout/${s2.id}/finish`, { symptoms: ['Chest pain'] });
+  state = (await a.call('GET', '/api/state')).data;
+  assert.deepEqual(state.stop.symptoms, ['Chest pain']);
+  assert.match(state.stop.message, /checked by a doctor/);
+
+  await a.call('PUT', '/api/profile', { stop_cleared: true });
+  assert.equal((await a.call('GET', '/api/state')).data.stop, null, 'acknowledging clears it');
 });

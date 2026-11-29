@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e5ecf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1524" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="All For One">
 <title>All For One</title>
@@ -14,8 +14,19 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div id="app" aria-live="polite"></div>
-<div id="toast" role="status"></div>
+<div id="busy" aria-hidden="true"></div>
+<div id="app"></div>
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-h"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<!-- Stamp ink: a little speckle and a slightly uneven edge, shared by every stamp. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="ink" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" result="noise"/>
+    <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.15 1.5" result="speckle"/>
+    <feComposite in="SourceGraphic" in2="speckle" operator="in" result="inked"/>
+    <feDisplacementMap in="inked" in2="noise" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

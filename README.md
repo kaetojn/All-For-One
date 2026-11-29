@@ -18,14 +18,14 @@ One Cloudflare Worker serves everything: the web app, its API, and a connector t
 
 ## Also built
 
-- **Body figure:** pre-drawn, faceless pencil figures (male and female, 9 each) seen from the front, side and back; swipe to turn. The drawing nearest your body fat is shown, from seated and worn out to flexing, and Build in More (lean, muscular, bodybuilder) picks between the lean ones. The images are cut from sheets with `python3 scripts/slice-figures.py <sheet dir>`. The older generated sketch is at `?sketch` and the 3D figure at `?3d`.
-- **Companion:** a bear cub, built from simple shapes in `public/mascot.js`. It turns up only for moments worth marking: the finish screen, a workout done today, and streak milestones. It settles and stops drawing after a few seconds, and holds still when the phone asks for reduced motion.
+- **Body figure:** pre-drawn, faceless pencil figures (male and female, 9 each) seen from the front, side and back; swipe to turn. The drawing nearest your body fat is shown, from seated and worn out to flexing, and Build under You (lean, muscular, bodybuilder) picks between the lean ones. The images are cut from sheets with `python3 scripts/slice-figures.py <sheet dir>`. The older generated sketch is at `?sketch`.
 - **Photos:** only the analysis is kept. With `ANTHROPIC_API_KEY` set on the Worker a photo is read as it arrives and never stored; otherwise it is held privately until Claude reads it at a review, then deleted.
 - **Food:** store, budget, household and dietary needs; a weekly meal plan and shopping list that Claude writes; a price list Claude fills in.
 - **Reminders:** up to two a day, sent only when there is something to do.
+- **No signal:** the app still opens from the Home Screen and says it is offline; a tap that cannot be saved is undone on screen and says so.
 - **Apple Health:** an endpoint an iPhone Shortcut posts to (`/api/health/ingest`).
 - **Reviews:** Claude reads a brief, adjusts targets and plans, and saves a summary you see on the home screen.
-- **Health notes:** conditions, and symptoms after a workout, with a clear stop message for warning signs.
+- **Health notes:** conditions, and symptoms after a workout, with a clear stop message for warning signs. A stop message stays at the top of Today, across days, until you say you have been checked.
 
 ## Not done yet
 
@@ -44,7 +44,7 @@ worker/       The backend
   coach.js    Reviews, Apple Health sync and reminders
   meals.js    Meal plans, shopping list and the price list
   photos.js   Photo storage and estimates
-  body.js     The measurements behind the 3D body
+  body.js     The measurements behind the body figure and goal shape
   workouts.js Workout plans, sessions, streaks, unlocks and the win messages
   planner.js  Builds the starter plan and searches the exercise library
   exercise-data.js  The exercise library (generated; see scripts/build-exercises.py)
@@ -71,7 +71,5 @@ Pushing to `main` runs the tests and deploys the Worker. The repository needs tw
 One optional Worker secret: `ANTHROPIC_API_KEY`, for instant photo estimates. The deploy token also needs R2 edit permission for the photo bucket. The session signing key is generated on first use and stored in the database.
 
 ## Credits
-
-The body mesh, shape targets and skeleton are from the MakeHuman / MPFB2 project (CC0), as packaged in [Anny](https://github.com/naver/anny); `scripts/build-body.py` packs them. 3D rendering uses [three.js](https://threejs.org) r187 (MIT), copied into `public/vendor/` by `scripts/vendor-three.py`, which strips comments to roughly halve the size.
 
 Exercise data and photos come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), which is in the public domain.

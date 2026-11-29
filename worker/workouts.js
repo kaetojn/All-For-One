@@ -72,13 +72,18 @@ export function planView(plan) {
 async function activityOf(db, uid) {
   const profile = await getProfile(db, uid);
   const today = todayIn(profile.timezone);
+  const trained = (await db.prepare(`SELECT DISTINCT date FROM workouts WHERE user_id = ? AND status = 'done'`).bind(uid).all()).results.map((r) => r.date);
   const rows = (await db.prepare(`SELECT date FROM workouts WHERE user_id = ?1 AND status = 'done' UNION SELECT date FROM daily_logs WHERE user_id = ?1 UNION SELECT date FROM weights WHERE user_id = ?1 ORDER BY date DESC`).bind(uid).all()).results.map((r) => r.date);
   const set = new Set(rows);
+  // The last four weeks, Monday first, for the stamp card: 'w' a workout day, 'c' a check-in day.
+  const start = addDays(weekStart(today), -21);
+  const workoutDays = new Set(trained);
+  const card = { start, days: Object.fromEntries(rows.filter((d) => d >= start).map((d) => [d, workoutDays.has(d) ? 'w' : 'c'])) };
   // A streak survives until the end of the day after the last check-in.
   let cursor = set.has(today) ? today : addDays(today, -1);
   let streak = 0;
   while (set.has(cursor)) { streak += 1; cursor = addDays(cursor, -1); }
-  return { today, streak, active_days: rows.length, checked_in_today: set.has(today) };
+  return { today, streak, active_days: rows.length, checked_in_today: set.has(today), card };
 }
 
 // Every screen is available from day one. (An earlier version unlocked them gradually; this keeps the shape other code expects.)
@@ -136,6 +141,18 @@ async function weekCount(db, uid, today) {
   return (await db.prepare(`SELECT COUNT(*) AS n FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ?`).bind(uid, weekStart(today)).first()).n;
 }
 
+// A warning sign stays on Today until the owner says it has been checked or has passed, so it
+// cannot quietly expire at midnight.
+async function openStop(db, uid, profile) {
+  const rows = (await db.prepare(`SELECT date, day_name, symptoms, finished_at FROM workouts WHERE user_id = ? AND status = 'done' AND symptoms IS NOT NULL ORDER BY finished_at DESC LIMIT 20`).bind(uid).all()).results;
+  for (const r of rows) {
+    if (profile.stop_cleared_at && r.finished_at <= profile.stop_cleared_at) return null;
+    const advice = symptomAdvice(JSON.parse(r.symptoms));
+    if (advice && advice.level === 'stop') return { date: r.date, day_name: r.day_name, symptoms: JSON.parse(r.symptoms).filter((x) => RED_FLAGS.includes(x)), message: advice.message };
+  }
+  return null;
+}
+
 // Everything the home screen needs: the base overview plus today's workout, streak and what is unlocked.
 export async function home(db, uid) {
   const base = await overview(db, uid);
@@ -157,6 +174,8 @@ export async function home(db, uid) {
   return {
     ...base,
     streak: { days: activity.streak, stage: stageFor(activity.streak), checked_in_today: activity.checked_in_today, active_days: activity.active_days },
+    card: activity.card,
+    stop: await openStop(db, uid, base.profile),
     unlocks: unlocksFor(base.profile, activity),
     workout: {
       week: { done, goal },

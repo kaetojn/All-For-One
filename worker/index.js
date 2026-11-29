@@ -19,7 +19,7 @@ import * as workouts from './workouts.js';
 import * as coach from './coach.js';
 import * as meals from './meals.js';
 import * as photos from './photos.js';
-import * as body3d from './body.js';
+import * as bodyShape from './body.js';
 
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -79,8 +79,8 @@ async function api(db, request, path, env) {
   if (path === '/api/photos' && method === 'GET') return json(await photos.listPhotos(db, uid, new URL(request.url).searchParams.get('kind')));
   if (path.startsWith('/api/photo/') && method === 'GET') return photos.servePhoto(db, env, uid, path.slice(11));
   if (path.startsWith('/api/photo/') && method === 'DELETE') { await photos.deletePhoto(db, env, uid, path.slice(11)); return json({ ok: true }); }
-  if (path === '/api/body' && method === 'GET') return json(await body3d.bodyModel(db, uid));
-  if (path === '/api/body' && method === 'PUT') return json(await body3d.setOverrides(db, uid, body));
+  if (path === '/api/body' && method === 'GET') return json(await bodyShape.bodyModel(db, uid));
+  if (path === '/api/body' && method === 'PUT') return json(await bodyShape.setOverrides(db, uid, body));
   if (path === '/api/onboarding' && method === 'POST') return json(await workouts.onboard(db, uid, body));
   if (path === '/api/plan' && method === 'GET') return json({ plan: workouts.planView(await workouts.getPlan(db, uid)) });
   if (path === '/api/plan/regenerate' && method === 'POST') return json({ plan: await workouts.generatePlan(db, uid, 'Rebuilt from your current profile') });

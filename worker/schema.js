@@ -57,6 +57,9 @@ export const MIGRATIONS = [
   [
     `ALTER TABLE profiles ADD COLUMN build TEXT`,
   ],
+  [
+    `ALTER TABLE profiles ADD COLUMN stop_cleared_at TEXT`,
+  ],
 ];
 
 let ready = null;

@@ -36,7 +36,7 @@ A single-user tracker whose coach is the owner's own Claude. The app is the inst
 - Mostly an iPhone home-screen app; desktop is not a regular context.
 - Workouts: a plan of ordered days built from the owner's equipment and target areas. One tap completes an exercise; values pre-fill from last time. After a workout: effort 1–10, a feeling, optional symptoms.
 - First run: five questions (goal, level, time, equipment, basic numbers) builds a starter plan.
-- Gradual unlocks: trends, body measurements and fine-tuning open after 3, 7 and 14 check-in days; a switch in More opens everything.
+- Everything is available from day one; depth opens on tap rather than on a schedule.
 - Claude reviews run as a recurring task through the connector and post a summary to the home screen.
 - Apple Health data arrives through an iPhone Shortcut posting to `/api/health/ingest`.
 - Reminders: at most two a day, sent only when there is something to do.
@@ -45,7 +45,7 @@ A single-user tracker whose coach is the owner's own Claude. The app is the inst
 
 - **Stack:** one Cloudflare Worker serves the static web app (`public/`, no build step, no dependencies), the API, OAuth and the MCP connector. D1 database, R2 for photos. Node 22+ for tests and the local preview (`node scripts/dev-server.js`, port 8787).
 - **Tracking:** weight, tape measurements, daily food check, body fat by the US Navy method, goal and calorie target. An aggressive pace gets a warning and a safer alternative; the owner chooses.
-- **3D body:** rotatable model shaped by measurements, with a projected goal shape and a skin-tone choice.
+- **Body figure:** pre-drawn pencil figures (front, side, back) picked by body fat and build, with a projected goal shape the owner can fine-tune.
 - **Photos:** private progress and meal photos; instant estimates only when `ANTHROPIC_API_KEY` is set.
 - **Food:** store, budget, household and dietary needs; weekly meal plan and shopping list written by Claude; a price list Claude fills in (starts empty).
 - **Health safety:** conditions and post-workout symptoms are recorded; warning signs produce a clear stop message (`alert`) distinct from ordinary advice (`notice`). This must stay unmistakable.
@@ -56,7 +56,7 @@ A single-user tracker whose coach is the owner's own Claude. The app is the inst
 ## Brand Commitments
 
 - **Name:** All For One.
-- **The bear cub:** the companion, a small cartoon bear in a sweatband (drawn in 3D from simple shapes in `public/mascot.js`). It has a deliberately small role: it appears only for moments worth marking (finishing a workout, a workout already done today, streak milestones), never on data, and not when a stop warning is showing. It replaced the earlier flame mascot, Ember.
+- **No mascot.** The bear cub (and the flame before it) was removed; the stamp is the only celebration mark.
 - **Voice:** plain, short, encouraging without hype ("Five quick questions and you're in.", "No wrong answers here."). Says what an effort level means; states warnings directly.
 
 ## Evidence on Hand
@@ -71,7 +71,7 @@ A single-user tracker whose coach is the owner's own Claude. The app is the inst
 2. **Usable mid-set.** Gym screens must work at a glance and with an imprecise tap.
 3. **Claude decides, the app shows why.** Every plan or target change carries a readable note; the app never changes things silently.
 4. **Safety outranks motivation.** Pace warnings and stop messages are never softened or hidden behind encouragement.
-5. **Reveal gradually.** New depth unlocks with consistency rather than front-loading every feature.
+5. **Reveal on demand.** Each screen leads with one thing; detail opens on tap instead of being front-loaded.
 
 ## Accessibility & Inclusion
 
