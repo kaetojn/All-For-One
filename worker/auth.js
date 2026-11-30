@@ -16,7 +16,7 @@ export async function sha256(text) {
   return b64url(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
 
-async function hashPassword(password, salt) {
+export async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: fromB64url(salt), iterations: 100000 }, key, 256);
   return b64url(bits);

@@ -60,6 +60,7 @@ scripts/      A local preview server and the exercise library builder
 ```
 node --test                 # run the tests
 node scripts/dev-server.js     # preview at http://localhost:8787 (data is lost when it stops)
+node scripts/reset-password.js # set a new password if you forget it (asks for it; nothing is shown as you type)
 ```
 
 Needs Node 22 or newer. There are no dependencies to install.

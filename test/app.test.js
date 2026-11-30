@@ -532,3 +532,14 @@ test('a warning sign stays on Today until it is acknowledged, and the stamp card
   await a.call('PUT', '/api/profile', { stop_cleared: true });
   assert.equal((await a.call('GET', '/api/state')).data.stop, null, 'acknowledging clears it');
 });
+
+test('the password reset script writes a hash the app accepts', async () => {
+  const { resetStatement } = await import('../scripts/reset-password.js');
+  const a = app();
+  await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' });
+  await assert.rejects(resetStatement('short'), /at least 10/);
+  await a.env.DB.prepare(await resetStatement('a brand new passphrase')).run();
+  a.signOut();
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'correct horse battery' })).status, 401, 'the old password stops working');
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'a brand new passphrase' })).status, 200, 'the new one signs in');
+});
