@@ -65,6 +65,9 @@ export const MIGRATIONS = [
     `INSERT INTO user_prices (user_id, chain, item, unit, price, as_of) SELECT (SELECT id FROM users ORDER BY created_at LIMIT 1), chain, item, unit, price, as_of FROM prices WHERE EXISTS (SELECT 1 FROM users)`,
     `DROP TABLE prices`,
   ],
+  [
+    `UPDATE profiles SET sync_key_hash = NULL`,
+  ],
 ];
 
 let ready = null;

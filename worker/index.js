@@ -8,7 +8,7 @@
 //   5. Reminders, on a 15-minute timer.
 //
 // Bindings (wrangler.toml): DB is the D1 database, ASSETS is the public/ folder, PHOTOS is the R2 bucket.
-// Secret: ANTHROPIC_API_KEY turns on instant photo estimates. Without it photos wait for Claude's review.
+// The server never calls an AI itself: photo estimates come from Claude's connector or from the user's browser.
 
 import { ensureSchema } from './schema.js';
 import { HttpError, signUp, checkPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
@@ -26,8 +26,6 @@ const json = (body, status = 200, headers = {}) =>
 
 async function api(db, request, path, env) {
   const method = request.method;
-  // The iPhone Shortcut signs in with its own key, not a cookie.
-  if (path === '/api/health/ingest' && method === 'POST') return json(await coach.healthIngest(db, request));
   // The cookie is SameSite=Lax, which already keeps other sites from sending it on writes.
   // Checking Origin as well covers browsers that don't enforce that.
   if (method !== 'GET') {
@@ -52,7 +50,7 @@ async function api(db, request, path, env) {
     if (!user) return json({ signed_in: false });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_ai: !!env.ANTHROPIC_API_KEY, photo_storage: !!env.PHOTOS });
+    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;
@@ -67,7 +65,6 @@ async function api(db, request, path, env) {
   if (path === '/api/target' && method === 'POST') return json(await store.setTarget(db, uid, body, 'you'));
   if (path === '/api/target/revert' && method === 'POST') return json({ target: await store.revertTarget(db, uid) });
   if (path === '/api/targets' && method === 'GET') return json(await store.targetHistory(db, uid));
-  if (path === '/api/sync-key' && method === 'POST') return json(await coach.newSyncKey(db, uid));
   if (path === '/api/health' && method === 'GET') return json(await coach.healthDays(db, uid));
   if (path === '/api/push/key' && method === 'GET') return json(await coach.pushKey(db));
   if (path === '/api/push/subscribe' && method === 'POST') return json(await coach.subscribe(db, uid, body));
@@ -76,6 +73,7 @@ async function api(db, request, path, env) {
   if (path === '/api/food/bought' && method === 'POST') return json(await meals.toggleBought(db, uid, body.index));
   if (path === '/api/food/refresh' && method === 'POST') return json(await meals.requestRefresh(db, uid));
   if (path === '/api/photos' && method === 'POST') return json(await photos.upload(db, env, uid, request), 201);
+  if (path === '/api/photos/estimate' && method === 'POST') return json(await photos.saveAppEstimate(db, uid, body), 201);
   if (path === '/api/photos' && method === 'GET') return json(await photos.listPhotos(db, uid, new URL(request.url).searchParams.get('kind')));
   if (path.startsWith('/api/photo/') && method === 'GET') return photos.servePhoto(db, env, uid, path.slice(11));
   if (path.startsWith('/api/photo/') && method === 'DELETE') { await photos.deletePhoto(db, env, uid, path.slice(11)); return json({ ok: true }); }

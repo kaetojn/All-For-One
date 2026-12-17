@@ -1,9 +1,10 @@
-// Progress and meal photos. Only the analysis is kept. With an API key set, a photo is estimated as it
-// arrives and never stored. Otherwise it waits privately in R2 for Claude's next review, and is deleted
-// as soon as Claude saves its estimate. A row with an empty object_key has no photo left, only its numbers.
+// Progress and meal photos. Only the analysis is kept. An uploaded photo waits privately in R2 until Claude
+// reads it, and is deleted as soon as Claude saves its estimate. If the browser already estimated the photo
+// with the user's own key, it is never stored: only its numbers are saved. A row with an empty object_key
+// has no photo, only its numbers.
 
 import { HttpError, newId } from './auth.js';
-import { getProfile, todayIn, overview } from './store.js';
+import { getProfile, todayIn } from './store.js';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -11,31 +12,9 @@ const POSES = ['front', 'side', 'back'];
 
 const toBase64 = (buffer) => { let s = ''; const b = new Uint8Array(buffer); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 
-const PROMPTS = {
-  body: (ctx) => `This is a progress photo the user took of themselves for their own fitness tracking (${ctx}). Estimate their body-fat percentage as a range from visible cues. Photo estimates are rough; say so through the width of the range. Reply with JSON only: {"body_fat_low": number, "body_fat_high": number, "notes": "one or two neutral, practical sentences about what is visible, no judgement"}. If the image does not show a person's physique clearly enough, reply {"unclear": true, "notes": "why"}.`,
-  meal: () => `This is a photo of a meal. Estimate what it is and its nutrition for the portion shown. Reply with JSON only: {"name": "short name", "kcal": number, "protein_g": number, "items": ["main components"], "confidence": "low" | "medium" | "high"}. If it is not food, reply {"unclear": true, "notes": "why"}.`,
-};
-
-export async function estimate(env, kind, bytes, type, context, send = fetch) {
-  if (!env.ANTHROPIC_API_KEY) return null;
-  const res = await send('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({
-      model: env.VISION_MODEL || 'claude-sonnet-5-5',
-      max_tokens: 400,
-      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: toBase64(bytes) } }, { type: 'text', text: PROMPTS[kind](context) }] }],
-    }),
-  });
-  if (!res.ok) { console.error('vision failed', res.status, (await res.text()).slice(0, 300)); return null; }
-  const data = await res.json();
-  const reply = (data.content || []).map((c) => c.text || '').join('');
-  try { return JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)); } catch { return null; }
-}
-
 const view = (r) => ({ id: r.id, kind: r.kind, pose: r.pose, date: r.date, estimate: r.estimate ? JSON.parse(r.estimate) : null, estimated_by: r.estimated_by, url: r.object_key ? `/api/photo/${r.id}` : null });
 
-export async function upload(db, env, uid, request, send = fetch) {
+export async function upload(db, env, uid, request) {
   if (!env.PHOTOS) throw new HttpError(503, 'Photo storage is not set up yet.');
   const url = new URL(request.url);
   const kind = url.searchParams.get('kind');
@@ -48,17 +27,44 @@ export async function upload(db, env, uid, request, send = fetch) {
   if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new HttpError(400, 'The photo must be under 4 MB.');
   const profile = await getProfile(db, uid);
   const id = newId();
-  let context = '';
-  if (kind === 'body') {
-    const o = await overview(db, uid);
-    context = [profile.sex, profile.height_cm && `${profile.height_cm} cm`, o.latest.weight && `${o.latest.weight.kg} kg`, `${pose} view`].filter(Boolean).join(', ');
+  const key = `${uid}/${kind}/${id}`;
+  await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
+  await db.prepare(`INSERT INTO photos (id, user_id, kind, pose, date, object_key, estimate, estimated_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
+    .bind(id, uid, kind, kind === 'body' ? pose : null, todayIn(profile.timezone), key, new Date().toISOString()).run();
+  return view(await db.prepare(`SELECT * FROM photos WHERE id = ?`).bind(id).first());
+}
+
+const bad = () => new HttpError(400, 'That estimate could not be saved.');
+const isNum = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+// Estimates arrive from the user's browser, so check them before they are stored.
+export function checkEstimate(kind, estimate) {
+  if (!estimate || typeof estimate !== 'object' || Array.isArray(estimate)) throw bad();
+  if (JSON.stringify(estimate).length > 2000) throw bad();
+  if (estimate.unclear === true) {
+    if (estimate.notes !== undefined && typeof estimate.notes !== 'string') throw bad();
+    return;
   }
-  const result = await estimate(env, kind, bytes, type, context, send).catch((e) => { console.error(e); return null; });
-  // Keep the photo only if it still needs reading.
-  const key = result ? '' : `${uid}/${kind}/${id}`;
-  if (key) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
-  await db.prepare(`INSERT INTO photos (id, user_id, kind, pose, date, object_key, estimate, estimated_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, uid, kind, kind === 'body' ? pose : null, todayIn(profile.timezone), key, result ? JSON.stringify(result) : null, result ? 'app' : null, new Date().toISOString()).run();
+  if (kind === 'body') {
+    if (!isNum(estimate.body_fat_low, 3, 60) || !isNum(estimate.body_fat_high, 3, 60) || estimate.body_fat_low > estimate.body_fat_high) throw bad();
+    if (estimate.notes !== undefined && typeof estimate.notes !== 'string') throw bad();
+  } else if (kind === 'meal') {
+    if (typeof estimate.name !== 'string' || !estimate.name.trim()) throw bad();
+    if (!isNum(estimate.kcal, 0, 5000) || !isNum(estimate.protein_g, 0, 500)) throw bad();
+    if (estimate.items !== undefined && (!Array.isArray(estimate.items) || estimate.items.some((i) => typeof i !== 'string'))) throw bad();
+    if (estimate.confidence !== undefined && !['low', 'medium', 'high'].includes(estimate.confidence)) throw bad();
+  } else throw bad();
+}
+
+// A photo the browser already estimated with the user's own key: save the numbers, never the image.
+export async function saveAppEstimate(db, uid, { kind, pose, estimate }) {
+  if (!['body', 'meal'].includes(kind)) throw bad();
+  if (kind === 'body' && !POSES.includes(pose)) throw new HttpError(400, 'Pose must be front, side or back.');
+  checkEstimate(kind, estimate);
+  const profile = await getProfile(db, uid);
+  const id = newId();
+  await db.prepare(`INSERT INTO photos (id, user_id, kind, pose, date, object_key, estimate, estimated_by, created_at) VALUES (?, ?, ?, ?, ?, '', ?, 'app', ?)`)
+    .bind(id, uid, kind, kind === 'body' ? pose : null, todayIn(profile.timezone), JSON.stringify(estimate), new Date().toISOString()).run();
   return view(await db.prepare(`SELECT * FROM photos WHERE id = ?`).bind(id).first());
 }
 

@@ -366,20 +366,11 @@ test('symptoms after a workout: red flags say stop, others say take care', async
   assert.equal(symptomAdvice([]), null);
 });
 
-test('apple health sync: key, ingest, calories land on the workout', async () => {
+test('the Shortcut sync is gone', async () => {
   const a = await ready();
-  const s = (await a.call('POST', '/api/workout/start', {})).data;
-  await a.call('POST', `/api/workout/${s.id}/finish`, {});
-  const { key } = (await a.call('POST', '/api/sync-key', {})).data;
-  assert.match(key, /^afo_/);
-  assert.equal((await a.call('POST', '/api/health/ingest', { active_kcal: 500 }, { Authorization: 'Bearer afo_wrong' })).status, 401);
-  const ok = await a.call('POST', '/api/health/ingest', { active_kcal: '612 kcal', steps: 8421, workout_kcal: 310.4, workout_minutes: 42, weight_lb: 198.4 }, { Authorization: `Bearer ${key}` });
-  assert.equal(ok.status, 200);
-  assert.deepEqual(ok.data.saved, { active_kcal: true, steps: true, workout_kcal: true, weight: true });
-  const state = (await a.call('GET', '/api/state')).data;
-  assert.equal(state.workout.done_today.kcal, 310);
-  assert.ok(Math.abs(state.latest.weight.kg - 90) < 0.1);
-  assert.equal((await a.call('GET', '/api/health')).data[0].active_kcal, 612);
+  assert.equal((await a.call('POST', '/api/health/ingest', { active_kcal: 500 })).status, 404);
+  assert.equal((await a.call('POST', '/api/sync-key', {})).status, 404);
+  assert.equal((await a.call('GET', '/api/health')).status, 200);
 });
 
 test('reviews: due by cadence, saved with a period', async () => {
@@ -444,27 +435,19 @@ test('meal plans, prices and the refresh request', async () => {
   assert.equal((await a.call('POST', '/api/food/bought', { index: 0 })).data.shopping[0].bought, true);
 });
 
-test('photos: stored privately, estimated when a key is set, owner only', async () => {
+test('photos: stored privately for Claude, browser estimates validated, owner only', async () => {
   const photos = await import('../worker/photos.js');
   const a = await ready();
   const db = a.env.DB;
   const uid = (await db.prepare('SELECT id FROM users').first()).id;
   const files = new Map();
-  const env = { PHOTOS: { put: async (k, v, o) => files.set(k, { v, o }), get: async (k) => (files.has(k) ? { body: files.get(k).v, httpMetadata: files.get(k).o.httpMetadata, arrayBuffer: async () => files.get(k).v } : null), delete: async (k) => files.delete(k) }, ANTHROPIC_API_KEY: 'test-key' };
+  const env = { PHOTOS: { put: async (k, v, o) => files.set(k, { v, o }), get: async (k) => (files.has(k) ? { body: files.get(k).v, httpMetadata: files.get(k).o.httpMetadata, arrayBuffer: async () => files.get(k).v } : null), delete: async (k) => files.delete(k) } };
   const req = (q, type = 'image/jpeg', size = 10) => new Request(`https://app.test/api/photos?${q}`, { method: 'POST', headers: { 'Content-Type': type }, body: new Uint8Array(size) });
   await assert.rejects(() => photos.upload(db, env, uid, req('kind=body')), /Pose/);
   await assert.rejects(() => photos.upload(db, env, uid, req('kind=meal', 'text/html')), /JPEG/);
-  let sentTo, sentBody;
-  const send = async (url, init) => { sentTo = url; sentBody = JSON.parse(init.body); return Response.json({ content: [{ type: 'text', text: 'Here: {"name":"Oatmeal","kcal":320,"protein_g":12,"items":["oats"],"confidence":"medium"}' }] }); };
-  const meal = await photos.upload(db, env, uid, req('kind=meal'), send);
-  assert.equal(sentTo, 'https://api.anthropic.com/v1/messages');
-  assert.equal(sentBody.messages[0].content[0].type, 'image');
-  assert.equal(meal.estimate.kcal, 320);
-  assert.equal(meal.estimated_by, 'app');
-  assert.equal(meal.url, null, 'an analysed photo is not kept');
-  assert.equal(files.size, 0);
-  const body = await photos.upload(db, { ...env, ANTHROPIC_API_KEY: undefined }, uid, req('kind=body&pose=front'));
-  assert.equal(body.estimate, null, 'waits for review without a key');
+  const body = await photos.upload(db, env, uid, req('kind=body&pose=front'));
+  assert.equal(body.estimate, null, 'waits for Claude to read it');
+  assert.notEqual(body.url, null);
   assert.equal(files.size, 1, 'kept only until it is read');
   assert.equal((await photos.listPhotos(db, uid, 'body')).length, 1);
   await assert.rejects(() => photos.servePhoto(db, env, 'someone-else', body.id), /not found/);
@@ -476,6 +459,28 @@ test('photos: stored privately, estimated when a key is set, owner only', async 
   assert.equal(files.size, 0, 'deleted once analysed');
   await assert.rejects(() => photos.photoForClaude(db, env, uid, body.id), /already been analysed/);
   await photos.deletePhoto(db, env, uid, body.id);
+
+  // Estimates made in the browser: validated, stored without a photo.
+  const ok = await a.call('POST', '/api/photos/estimate', { kind: 'meal', estimate: { name: 'Oats', kcal: 350, protein_g: 12, confidence: 'medium' } });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.data.url, null);
+  assert.equal(ok.data.estimated_by, 'app');
+  assert.equal(ok.data.estimate.kcal, 350);
+  assert.equal((await a.call('POST', '/api/photos/estimate', { kind: 'meal', estimate: { unclear: true, notes: 'Not food' } })).status, 201);
+  assert.equal((await a.call('POST', '/api/photos/estimate', { kind: 'body', pose: 'front', estimate: { body_fat_low: 18, body_fat_high: 24, notes: 'ok' } })).status, 201);
+  for (const bad of [
+    { kind: 'meal', estimate: { kcal: 'lots' } },
+    { kind: 'meal', estimate: { name: 'Oats', kcal: 9000, protein_g: 1 } },
+    { kind: 'body', pose: 'front', estimate: { body_fat_low: 30, body_fat_high: 20 } },
+    { kind: 'body', pose: 'front', estimate: { body_fat_low: 1, body_fat_high: 20 } },
+    { kind: 'body', pose: 'sideways', estimate: { body_fat_low: 18, body_fat_high: 24 } },
+    { kind: 'meal', estimate: { name: 'Oats', kcal: 350, protein_g: 12, items: ['x'.repeat(2100)] } },
+    { kind: 'meal', estimate: { name: 'Oats', kcal: 350, protein_g: 12, confidence: 'certain' } },
+    { kind: 'snack', estimate: { unclear: true } },
+  ]) assert.equal((await a.call('POST', '/api/photos/estimate', bad)).status, 400, JSON.stringify(bad).slice(0, 80));
+  assert.equal((await photos.listPhotos(db, 'someone-else')).length, 0, 'another user sees none of it');
+  assert.equal((await photos.listPhotos(db, uid)).length, 3);
+  assert.equal((await a.call('GET', '/api/state')).data.photo_ai, undefined);
 });
 
 test('body shape numbers: defaults, projection toward the goal, overrides', async () => {
