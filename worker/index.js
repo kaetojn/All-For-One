@@ -50,11 +50,12 @@ async function api(db, request, path, env) {
     if (!user) return json({ signed_in: false });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS });
+    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id) });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;
 
+  if (path === '/api/claude/disconnect' && method === 'POST') { await oauth.disconnect(db, uid); return json({ claude: { connected: false } }); }
   if (path === '/api/profile' && method === 'PUT') return json(await store.updateProfile(db, uid, body));
   if (path === '/api/goal' && method === 'PUT') return json(await store.setGoal(db, uid, body));
   if (path === '/api/weight' && method === 'POST') return json(await store.logWeight(db, uid, body));

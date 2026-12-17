@@ -204,8 +204,10 @@ test('claude connector: discovery, sign-in, tokens and tools', async () => {
   // Go round again for a fresh code.
   const ok2 = await a.call('POST', '/oauth/authorize', new URLSearchParams({ ...params, decision: 'allow' })); // session cookie from the first sign-in
   const code2 = new URL(ok2.headers.get('Location')).searchParams.get('code');
+  assert.equal((await a.call('GET', '/api/state')).data.claude.connected, false, 'not connected until the token exchange');
   const tokens = await a.call('POST', '/oauth/token', new URLSearchParams({ grant_type: 'authorization_code', code: code2, client_id: params.client_id, redirect_uri: params.redirect_uri, code_verifier: verifier }));
   assert.equal(tokens.status, 200);
+  assert.equal((await a.call('GET', '/api/state')).data.claude.connected, true);
   const auth = { Authorization: `Bearer ${tokens.data.access_token}` };
   const rpc = (method, p, id = 1) => a.call('POST', '/mcp', { jsonrpc: '2.0', id, method, params: p }, auth);
 
@@ -231,6 +233,11 @@ test('claude connector: discovery, sign-in, tokens and tools', async () => {
   const reused = await a.call('POST', '/oauth/token', new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.data.refresh_token }));
   assert.equal(reused.status, 400, 'refresh tokens rotate');
   assert.equal((await a.call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, { Authorization: 'Bearer made-up' })).status, 401);
+
+  const off = await a.call('POST', '/api/claude/disconnect', {});
+  assert.deepEqual(off.data, { claude: { connected: false } });
+  assert.equal((await a.call('GET', '/api/state')).data.claude.connected, false);
+  assert.equal((await rpc('tools/list')).status, 401, 'a token Claude still holds is refused after disconnect');
 });
 
 test('authorize refuses unregistered apps and mismatched return addresses', async () => {

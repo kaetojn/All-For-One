@@ -187,3 +187,16 @@ export async function bearerUser(db, request) {
   if (!row || row.expires_at < now()) return null;
   return { id: row.user_id };
 }
+
+// Connected means Claude holds a live refresh token for this user.
+export async function connectorStatus(db, uid) {
+  const row = await db.prepare(`SELECT 1 AS found FROM oauth_tokens WHERE user_id = ? AND kind = 'refresh' AND expires_at > ? LIMIT 1`).bind(uid, now()).first();
+  return { connected: !!row };
+}
+
+export async function disconnect(db, uid) {
+  await db.batch([
+    db.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(uid),
+    db.prepare(`DELETE FROM oauth_codes WHERE user_id = ?`).bind(uid),
+  ]);
+}
