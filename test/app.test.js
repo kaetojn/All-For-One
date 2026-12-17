@@ -59,18 +59,53 @@ test('an aggressive plan is allowed but comes with warnings and a safer option',
   assert.ok(gentle.calories < gentle.maintenance);
 });
 
-test('the first account claims the app and sign-up then closes', async () => {
+test('anyone can sign up; a taken email is refused', async () => {
   const a = app();
-  assert.equal((await a.call('GET', '/api/state')).data.can_sign_up, true);
+  assert.equal((await a.call('GET', '/api/state')).data.can_sign_up, undefined);
   assert.equal((await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'short' })).status, 400);
   assert.equal((await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' })).status, 201);
   assert.equal((await a.call('GET', '/api/state')).data.signed_in, true);
   a.signOut();
-  assert.equal((await a.call('POST', '/api/signup', { email: 'other@example.com', password: 'another password' })).status, 403);
+  assert.equal((await a.call('POST', '/api/signup', { email: 'other@example.com', password: 'another password' })).status, 201);
+  a.signOut();
+  const dup = await a.call('POST', '/api/signup', { email: 'ME@example.com', password: 'correct horse battery' });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.data.error, 'An account with this email already exists. Sign in instead.');
+  a.signOut();
+  const state = (await a.call('GET', '/api/state')).data;
+  assert.equal(state.signed_in, false);
+  assert.equal('can_sign_up' in state, false);
   assert.equal((await a.call('GET', '/api/history')).status, 401);
   assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'wrong password!' })).status, 401);
   assert.equal((await a.call('POST', '/api/login', { email: 'ME@example.com', password: 'correct horse battery' })).status, 200);
   assert.equal((await a.call('GET', '/api/history')).status, 200);
+});
+
+test('two users never see each other\'s data', async () => {
+  const meals = await import('../worker/meals.js');
+  const a = app();
+  const db = a.env.DB;
+  const files = new Map();
+  a.env.PHOTOS = { put: async (k, v, o) => files.set(k, { v, o }), get: async (k) => (files.has(k) ? { body: files.get(k).v, httpMetadata: files.get(k).o.httpMetadata, arrayBuffer: async () => files.get(k).v } : null), delete: async (k) => files.delete(k) };
+  await a.call('POST', '/api/signup', { email: 'a@example.com', password: 'correct horse battery' });
+  await a.call('PUT', '/api/profile', { sex: 'male', birth_year: 1990, height_cm: 180, activity: 'light', store: 'Metro' });
+  assert.equal((await a.call('POST', '/api/weight', { kg: 80 })).status, 200);
+  assert.equal((await a.call('POST', '/api/day', { calories: 2000, protein_g: 120 })).status, 200);
+  const uidA = (await db.prepare(`SELECT id FROM users WHERE email = 'a@example.com'`).first()).id;
+  const photos = await import('../worker/photos.js');
+  await photos.upload(db, a.env, uidA, new Request('https://app.test/api/photos?kind=body&pose=front', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: new Uint8Array(10) }));
+  assert.equal((await photos.listPhotos(db, uidA, 'body')).length, 1);
+  a.signOut();
+  await a.call('POST', '/api/signup', { email: 'b@example.com', password: 'another password' });
+  await a.call('PUT', '/api/profile', { sex: 'female', birth_year: 1992, height_cm: 165, activity: 'light', store: 'Metro' });
+  await meals.setPrices(db, uidA, { chain: 'Metro', prices: [{ chain: 'Metro', item: 'eggs', price: 4 }] });
+  assert.equal((await a.call('GET', '/api/state')).data.latest.weight, null);
+  const hist = (await a.call('GET', '/api/history?days=30')).data;
+  assert.deepEqual(hist.weights, []);
+  assert.deepEqual(hist.days, []);
+  assert.deepEqual((await a.call('GET', '/api/photos')).data, []);
+  assert.equal((await a.call('GET', '/api/food')).data.prices.items, 0);
+  assert.equal((await meals.getPrices(db, uidA, 'Metro')).length, 1);
 });
 
 test('a forged session cookie is refused', async () => {

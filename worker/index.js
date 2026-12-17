@@ -11,7 +11,7 @@
 // Secret: ANTHROPIC_API_KEY turns on instant photo estimates. Without it photos wait for Claude's review.
 
 import { ensureSchema } from './schema.js';
-import { HttpError, signUp, checkPassword, sessionCookie, clearCookie, sessionUser, userCount } from './auth.js';
+import { HttpError, signUp, checkPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
 import * as oauth from './oauth.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
@@ -49,7 +49,7 @@ async function api(db, request, path, env) {
 
   const user = await sessionUser(db, request);
   if (path === '/api/state' && method === 'GET') {
-    if (!user) return json({ signed_in: false, can_sign_up: (await userCount(db)) === 0 });
+    if (!user) return json({ signed_in: false });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
     return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_ai: !!env.ANTHROPIC_API_KEY, photo_storage: !!env.PHOTOS });

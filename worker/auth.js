@@ -44,16 +44,12 @@ async function sign(db, payload) {
   return b64url(await crypto.subtle.sign('HMAC', await signingKey(db), enc.encode(payload)));
 }
 
-export async function userCount(db) {
-  return (await db.prepare(`SELECT COUNT(*) AS n FROM users`).first()).n;
-}
-
-// This is a personal app: the first account claims it, and sign-up closes after that.
+// Anyone can sign up; an email can only be used once.
 export async function signUp(db, email, password) {
   email = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
   if (String(password || '').length < 10) throw new HttpError(400, 'Use a password of at least 10 characters.');
-  if ((await userCount(db)) > 0) throw new HttpError(403, 'This app already has its owner. Sign in instead.');
+  if (await db.prepare(`SELECT 1 FROM users WHERE email = ?`).bind(email).first()) throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
   const id = newId();
   const salt = randomToken(16);
   const now = new Date().toISOString();

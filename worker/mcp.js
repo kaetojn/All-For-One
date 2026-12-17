@@ -135,7 +135,7 @@ const TOOLS = [
     description: `Read the stored grocery price list for a chain (${meals.CHAINS.join(', ')}), or all chains. Each price has the date it was last checked.`,
     inputSchema: { type: 'object', properties: { chain: { type: 'string' } } },
     readOnly: true,
-    run: (db, uid, a) => meals.getPrices(db, a.chain),
+    run: (db, uid, a) => meals.getPrices(db, uid, a.chain),
   },
   {
     name: 'set_prices',

@@ -60,6 +60,11 @@ export const MIGRATIONS = [
   [
     `ALTER TABLE profiles ADD COLUMN stop_cleared_at TEXT`,
   ],
+  [
+    `CREATE TABLE user_prices (user_id TEXT NOT NULL, chain TEXT NOT NULL, item TEXT NOT NULL, unit TEXT, price REAL NOT NULL, as_of TEXT NOT NULL, PRIMARY KEY (user_id, chain, item))`,
+    `INSERT INTO user_prices (user_id, chain, item, unit, price, as_of) SELECT (SELECT id FROM users ORDER BY created_at LIMIT 1), chain, item, unit, price, as_of FROM prices WHERE EXISTS (SELECT 1 FROM users)`,
+    `DROP TABLE prices`,
+  ],
 ];
 
 let ready = null;
