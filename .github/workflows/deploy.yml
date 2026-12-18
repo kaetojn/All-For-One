@@ -22,3 +22,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The action's default wrangler (3.90) ignores run_worker_first, so pages skipped the Worker
+          # and its security headers. Same version as scripts/reset-password.js.
+          wranglerVersion: '4.162.0'
