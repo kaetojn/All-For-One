@@ -274,11 +274,16 @@ details.fold > .inside { padding: 4px 2px 18px; display: grid; gap: 14px; }
 .tag { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 99px; border: 1.5px solid var(--print); color: var(--print); font-size: .78rem; font-weight: 700; margin-left: 6px; vertical-align: 1px; }
 
 /* ---------- the Log today sheet ---------- */
-dialog.sheet { margin: auto auto 0; width: 100%; max-width: 480px; max-height: 92dvh; border: 0; padding: 10px 20px calc(env(safe-area-inset-bottom) + 22px); border-radius: 20px 20px 0 0; background: var(--sheet); color: var(--print); box-shadow: 0 -10px 40px -10px rgba(0, 0, 0, .35); overflow-y: auto; transition: transform .38s var(--out), opacity .3s, overlay .38s allow-discrete, display .38s allow-discrete; }
+dialog.sheet { margin: auto auto 0; width: 100%; max-width: 480px; max-height: 92dvh; border: 0; padding: 10px 20px calc(env(safe-area-inset-bottom) + 22px); border-radius: 20px 20px 0 0; background: var(--sheet); color: var(--print); box-shadow: 0 -10px 40px -10px rgba(0, 0, 0, .35); overflow-y: auto; overscroll-behavior: contain; }
 dialog.sheet[open] { display: grid; gap: 20px; }
-dialog.sheet::backdrop { background: rgba(13, 21, 36, .42); transition: opacity .3s, overlay .38s allow-discrete, display .38s allow-discrete; }
-@starting-style { dialog.sheet[open] { transform: translateY(100%); } dialog.sheet[open]::backdrop { opacity: 0; } }
-dialog.sheet .grab { justify-self: center; width: 40px; height: 5px; border-radius: 5px; background: var(--rule); }
+/* Its motion is a spring in app.js, so it can be grabbed and reversed mid-flight; --dim follows it. */
+dialog.sheet::backdrop { background: rgba(13, 21, 36, .42); opacity: var(--dim, 1); }
+dialog.sheet.dragging { user-select: none; }
+dialog.sheet .grab { justify-self: center; width: 40px; height: 5px; border-radius: 5px; background: var(--rule); position: relative; touch-action: none; cursor: grab; }
+/* A generous grip: the bar is small, the place to grab it is not. */
+dialog.sheet .grab::before { content: ""; position: absolute; inset: -14px -60px -10px; }
+dialog.sheet .head { touch-action: none; }
+dialog.sheet.dragging .grab { cursor: grabbing; }
 dialog.sheet .head { display: flex; align-items: center; justify-content: space-between; }
 
 /* ---------- navigation ---------- */
@@ -310,6 +315,16 @@ button.primary.armed { background: var(--on-print); color: var(--print); border-
 .options button small { font-weight: 500; font-size: .9rem; color: var(--print-2); }
 .options button[aria-pressed="true"] { background: var(--print); color: var(--on-print); }
 .options button[aria-pressed="true"] small { color: inherit; opacity: .8; }
+
+/* Materials yield to the reader's settings: solid when transparency is reduced, edged when contrast is raised. */
+@media (prefers-reduced-transparency: reduce) {
+  nav.tabs { background: var(--stock); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  nav.tabs { background: var(--stock); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1.5px solid var(--print); }
+  dialog.sheet::backdrop { background: rgba(13, 21, 36, .62); }
+  .rows > * + *, .list > * + * { border-top-color: var(--edge); }
+}
 
 /* ---------- motion ---------- */
 .fade { animation: fade .35s var(--out); }

@@ -20,7 +20,7 @@ One Cloudflare Worker serves everything: the web app, its API, and a connector t
 
 - **Body figure:** pre-drawn, faceless pencil figures (male and female, 9 each) seen from the front, side and back; swipe to turn. The drawing nearest your body fat is shown, from seated and worn out to flexing, and Build under You (lean, muscular, bodybuilder) picks between the lean ones. The images are cut from sheets with `python3 scripts/slice-figures.py <sheet dir>`. The older generated sketch is at `?sketch`.
 - **Photos:** photos are stored privately. With no AI they stay until you delete them; with the Claude connector a photo is deleted once Claude has read it and saved its estimate; with your own Anthropic API key (stored only in your browser) the browser sends the photo straight to Anthropic and only the result is saved. Meal photos are only offered when AI is available.
-- **No AI, still useful:** without Claude connected the app is a tracker and the AI sections are hidden. There are no analytics, ads or third-party trackers; see `/privacy.html`.
+- **No AI, still useful:** without Claude connected the app is a tracker and the AI sections are hidden. There are no analytics, ads or third-party trackers; see `/privacy`.
 - **Food:** store, budget, household and dietary needs; a weekly meal plan and shopping list that Claude writes; a price list Claude fills in.
 - **Reminders:** up to two a day, sent only when there is something to do.
 - **No signal:** the app still opens from the Home Screen and says it is offline; a tap that cannot be saved is undone on screen and says so.

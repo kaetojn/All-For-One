@@ -21,7 +21,9 @@ const env = {
   ASSETS: {
     async fetch(request) {
       let path = normalize(new URL(request.url).pathname);
-      if (path === '/' || !extname(path)) path = '/index.html';
+      // Like Cloudflare: /privacy serves privacy.html; any other path without an extension is the app.
+      if (path !== '/' && !extname(path)) path = await readFile(join(root, `${path}.html`)).then(() => `${path}.html`, () => '/index.html');
+      if (path === '/') path = '/index.html';
       try { return new Response(await readFile(join(root, path)), { headers: { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' } }); }
       catch { return new Response('Not found', { status: 404 }); }
     },
