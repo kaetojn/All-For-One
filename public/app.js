@@ -142,6 +142,9 @@ function armed(el, prompt) {
 async function load() {
   state.data = await api('GET', '/api/state');
   const d = state.data;
+  // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
+  if (!d.signed_in && state.wasSignedIn) keyStore.set(null);
+  state.wasSignedIn = !!d.signed_in;
   if (d.signed_in) {
     if (!d.profile.onboarded_at) state.view = 'intro';
     else if (state.view === 'intro') state.view = 'tabs';
@@ -184,6 +187,7 @@ const coachNote = (text, title = 'From your coach') => !ai().connector ? '' : `<
 
 // Coach changes stay marked until they have been seen (cleared when their screen is opened).
 const news = () => {
+  if (!ai().connector) return { food: null };
   const d = state.data;
   const t = d.target && d.target.set_by === 'claude' ? `t:${d.target.calories}:${d.target.reason || ''}` : null;
   return { food: t && store.get('seen:food') !== t ? t : null };
@@ -585,7 +589,7 @@ function figureSection(view) {
 }
 
 const goalSliders = (b) => `<details class="fold rows" data-keep="shape" ${state.open === 'shape' ? 'open' : ''}><summary class="rowlink"><span>Adjust the goal shape</span><span class="val">${Object.keys(b.overrides).length ? `${Object.keys(b.overrides).length} adjusted` : 'Projected'}</span><i class="chev" aria-hidden="true"></i></summary>
-  <div class="inside"><p class="muted small">Projected from your target and the areas you chose. Fine-tune any part (${lUnit()}). Your coach sees these.</p>
+  <div class="inside"><p class="muted small">Projected from your target and the areas you chose. Fine-tune any part (${lUnit()}).${ai().connector ? ' Your coach sees these.' : ''}</p>
   ${SITES.map((s) => `<label>${cap(s)}: <span data-out="${s}">${lOut(b.goal[s])}</span><input type="range" data-action="shape" data-site="${s}" min="${Math.round(b.current[s] * 0.65)}" max="${Math.round(b.current[s] * 1.2)}" step="0.5" value="${b.goal[s]}"></label>`).join('')}
   ${Object.keys(b.overrides).length ? '<button class="link" data-action="shape-reset">Back to the projection</button>' : ''}</div></details>`;
 
@@ -692,7 +696,7 @@ async function uploadPhoto(input) {
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
   if (kind === 'meal') state.mealResult = data;
   await load();
-  toast(data.estimate ? 'Read and deleted. Result saved.' : anyAI() ? 'Saved privately until your coach reads it, then deleted.' : 'Saved privately.');
+  toast(data.estimate ? 'Read and deleted. Result saved.' : data.kept ? 'Saved privately.' : 'Saved privately until your coach reads it, then deleted.');
 }
 
 const estimateLine = (p) => {
@@ -704,19 +708,21 @@ const estimateLine = (p) => {
 
 const gallery = (list) => {
   const shown = list.filter((p) => p.url);
-  return shown.length ? `<div class="gallery">${shown.map((p) => `<figure><img src="${esc(p.url)}" alt="${cap(p.pose || 'Progress')} photo from ${niceDate(p.date)}" loading="lazy"><figcaption class="muted small">${niceDate(p.date)} · ${esc(p.pose || '')}</figcaption></figure>`).join('')}</div>` : '';
+  return shown.length ? `<div class="gallery">${shown.map((p) => `<figure><img src="${esc(p.url)}" alt="${cap(p.pose || 'Progress')} photo from ${niceDate(p.date)}" loading="lazy"><figcaption class="muted small"><span>${niceDate(p.date)} · ${esc(p.pose || '')}</span><button class="link fit" data-action="del-photo" data-photo data-id="${esc(p.id)}" aria-label="Remove the ${esc(p.pose || '')} photo from ${niceDate(p.date)}">Remove</button></figcaption></figure>`).join('')}</div>` : '';
 };
 
 function photosCard() {
   const d = state.data;
   if (!d.photo_storage) return '';
   const list = state.photos || [];
+  // Photos saved before Claude was connected are kept as pictures; Claude never reviews them.
+  const reviewed = list.filter((p) => !p.kept);
   return `<details class="fold rows" data-keep="photos" ${state.open === 'photos' ? 'open' : ''}><summary class="rowlink"><span>Photo check-ins</span><span class="val">${list.length || 'None yet'}</span><i class="chev" aria-hidden="true"></i></summary>
     <div class="inside">
-      <p class="muted small">Same spot, same light, same pose each time. ${anyAI() ? `Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${ai().key ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}` : 'Saved privately so you can compare over time.'}</p>
+      <p class="muted small">Same spot, same light, same pose each time. ${anyAI() ? `Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${ai().key ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}${list.some((p) => p.kept) ? ' Photos saved before that stay here as pictures until you remove them.' : ''}` : 'Saved privately so you can compare over time.'}</p>
       <div class="row">${['front', 'side', 'back'].map((pose) => `<label class="file">${cap(pose)}<input type="file" accept="image/*" data-upload data-kind="body" data-pose="${pose}" aria-label="Add a ${pose} photo"></label>`).join('')}</div>
-      ${!anyAI() ? gallery(list) : ''}
-      ${anyAI() && list.length ? `<div class="list">${list.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
+      ${gallery(anyAI() ? list.filter((p) => p.kept) : list)}
+      ${anyAI() && reviewed.length ? `<div class="list">${reviewed.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
     </div></details>`;
 }
 
@@ -736,7 +742,7 @@ function foodScreen() {
   const t = d.target;
   const fresh = news().food;
   const setupRow = !ai().connector ? '' : `<div class="rows">${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set', p.store ? `${p.weekly_budget ? `${money(p.weekly_budget)} a week · ` : ''}${p.household} ${p.household === 1 ? 'person' : 'people'}${p.diet.length ? ` · ${p.diet.length} dietary needs` : ''}` : 'Store, budget and dietary needs')}</div>`;
-  const calories = `<section class="section" aria-labelledby="cal-h"><header><h2 id="cal-h">Calories</h2>${t ? `<span class="muted">set by ${t.set_by === 'claude' ? 'your coach' : 'you'}</span>` : ''}</header>
+  const calories = `<section class="section" aria-labelledby="cal-h"><header><h2 id="cal-h">Calories</h2>${t && ai().connector ? `<span class="muted">set by ${t.set_by === 'claude' ? 'your coach' : 'you'}</span>` : ''}</header>
     ${t && t.set_by === 'claude' && t.reason ? coachNote(t.reason, fresh ? 'New from your coach' : 'Why this target') : ''}
     <div class="rows">${rowlink('data-action="sub" data-value="calories"', t ? `${t.calories} kcal a day` : 'No target yet', t ? 'Change' : 'Choose one', t && t.protein_g ? `${t.protein_g} g protein` : d.goal ? 'Pick from the suggestions' : 'Set a goal first, then choose a target', fresh ? '<i class="new" aria-label="New"></i>' : '')}</div></section>`;
   const meals = plan ? `<div class="rows">${plan.days.map((day, i) => `<details class="fold" data-keep="meal${i}" ${state.open === `meal${i}` ? 'open' : ''}><summary class="rowlink"><span>${esc(day.day)}</span><span class="val">${Math.round(day.meals.reduce((s, m) => s + (m.kcal || 0), 0))} kcal</span><i class="chev" aria-hidden="true"></i></summary>
@@ -885,7 +891,7 @@ function subScreen() {
     }
     const hist = state.targets || [];
     const live = hist.find((x) => !x.reverted_at);
-    return `${head('Calorie target', d.target ? `In use: ${d.target.calories} kcal a day, set by ${d.target.set_by === 'claude' ? 'your coach' : 'you'}.` : 'Choose a daily target from your goal.')}
+    return `${head('Calorie target', d.target ? `In use: ${d.target.calories} kcal a day${ai().connector ? `, set by ${d.target.set_by === 'claude' ? 'your coach' : 'you'}` : ''}.` : 'Choose a daily target from your goal.')}
       ${body}
       ${d.projection ? `<p class="small">${projectionLine(d.projection, s.target_weight_kg)}</p>` : ''}
       ${hist.length ? `<section class="section"><header><h2>History</h2></header><div class="rows"><div class="pad" style="padding-block:4px"><div class="list">${hist.map((t) => `<div><span><b>${t.calories} kcal</b>${t.protein_g ? ` · ${t.protein_g} g protein` : ''}<br><span class="muted small">${niceDate(t.created_at.slice(0, 10))} · set by ${t.set_by === 'claude' ? 'your coach' : esc(t.set_by)}${t.reverted_at ? ' · undone' : ''}${t.reason ? `<br>${esc(t.reason)}` : ''}</span></span>${t === live ? '<button class="link fit" data-action="revert">Undo</button>' : ''}</div>`).join('')}</div></div></div></section>` : ''}`;
@@ -924,7 +930,7 @@ function subScreen() {
       ${standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
   }
   if (name === 'notes') {
-    return `${head('Health notes', 'Conditions and injuries your coach should plan around. This is not medical advice, and nothing here is shared outside your account.')}
+    return `${head('Health notes', `Conditions and injuries ${ai().connector ? 'your coach should plan' : 'to plan'} around. This is not medical advice, and nothing here is shared outside your account.`)}
       ${p.conditions.length ? `<div class="rows">${p.conditions.map((c, i) => `<div class="rowline"><span>${esc(c)}</span><button class="quiet" data-action="del-condition" data-index="${i}" aria-label="Remove ${esc(c)}">${icon('close')}</button></div>`).join('')}</div>` : ''}
       <form id="condition" class="row"><label>Add one<input name="condition" placeholder="e.g. left knee injury" required maxlength="80"></label><button class="primary fit" style="align-self:end">Add</button></form>`;
   }
@@ -1071,7 +1077,7 @@ document.addEventListener('submit', (e) => {
     toast('Key saved in this browser.');
     render();
   } else if (form.id === 'condition') {
-    save(() => api('PUT', '/api/profile', { conditions: [...state.data.profile.conditions, v.condition] }), 'Noted. Your coach will plan around it.');
+    save(() => api('PUT', '/api/profile', { conditions: [...state.data.profile.conditions, v.condition] }), ai().connector ? 'Noted. Your coach will plan around it.' : 'Noted.');
   }
 });
 
@@ -1250,7 +1256,7 @@ async function act(el) {
   // Body, photos, food, reminders
   if (a === 'body-view') { state.bodyView = el.dataset.value; state.open = null; return render(); }
   if (a === 'shape-reset') { state.body = await api('PUT', '/api/body', { overrides: {} }); return render(); }
-  if (a === 'del-photo') return armed(el, 'Tap again to remove') && save(() => api('DELETE', `/api/photo/${el.dataset.id}`), 'Result removed.');
+  if (a === 'del-photo') return armed(el, 'Tap again to remove') && save(() => api('DELETE', `/api/photo/${el.dataset.id}`), 'photo' in el.dataset ? 'Photo removed.' : 'Result removed.');
   if (a === 'bought') { state.food.plan = await api('POST', '/api/food/bought', { index: Number(el.dataset.index) }); return render(); }
   if (a === 'refresh-ask') { state.confirmRefresh = true; return render(); }
   if (a === 'refresh-no') { state.confirmRefresh = false; return render(); }
@@ -1276,6 +1282,7 @@ async function act(el) {
   if (a === 'delete-account') {
     if (!armed(el, 'Tap again to delete everything')) return;
     try { await api('POST', '/api/account/delete', { confirm: 'DELETE' }); } catch (e) { return fail(e); }
+    keyStore.set(null);
     state.view = 'tabs'; state.sub = null; state.authMode = 'login'; state.deleteText = '';
     return load();
   }
@@ -1309,7 +1316,7 @@ async function act(el) {
     return toast('Entry deleted.', () => api('POST', '/api/weight', { kg: Number(kg), date }));
   }
   if (a === 'copy') return navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied.'), () => toast('Copy failed. Select the text and copy it by hand.', null, true));
-  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; await api('POST', '/api/logout', {}); state.view = 'tabs'; state.sub = null; return load(); }
+  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; await api('POST', '/api/logout', {}); keyStore.set(null); state.view = 'tabs'; state.sub = null; return load(); }
 }
 
 document.addEventListener('click', (e) => {

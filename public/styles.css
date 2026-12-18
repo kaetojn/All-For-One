@@ -257,7 +257,7 @@ code { background: var(--fill); border-radius: 8px; padding: 12px 14px; display:
 .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .gallery figure { display: grid; gap: 4px; }
 .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--fill); }
-.gallery figcaption { font-size: .8rem; color: var(--print-2); line-height: 1.35; }
+.gallery figcaption { font-size: .8rem; color: var(--print-2); line-height: 1.35; display: grid; gap: 2px; justify-items: start; }
 .file { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--edge); border-radius: 10px; font-size: .95rem; font-weight: 650; color: var(--print); cursor: pointer; }
 .file:focus-within { outline: 2.5px solid var(--stamp); outline-offset: 3px; }
 .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; }
