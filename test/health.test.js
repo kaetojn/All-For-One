@@ -142,3 +142,119 @@ test('400 weights save in one sync with a bounded number of queries', async () =
   assert.equal(await count(a, 'weights', uid, `AND source = 'health'`), 400);
   assert.ok(prepared < 450, `${prepared} statements prepared`);
 });
+
+// Outside workouts, relative to now so they land in today and in the 8-day matching window.
+const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+const outside = (uuid, from, to, kcal, activity = 'walking') => ({ uuid, activity, start: ago(from), end: ago(to), ...(kcal === undefined ? {} : { kcal }) });
+const sync = (a, workouts) => a.call('POST', '/api/health/sync', { workouts });
+const state = async (a) => (await a.call('GET', '/api/state')).data;
+const dbWorkout = (a, id) => a.env.DB.prepare(`SELECT kcal, started_at FROM workouts WHERE id = ?`).bind(id).first();
+
+// An in-app session that began `minutes` ago, so recordings made during it overlap.
+async function startedAgo(a, minutes) {
+  const s = (await a.call('POST', '/api/workout/start', {})).data;
+  await a.env.DB.prepare(`UPDATE workouts SET started_at = ? WHERE id = ?`).bind(ago(minutes), s.id).run();
+  return s.id;
+}
+
+test('an outside walk counts toward the week and gets a stamp day', async () => {
+  const a = app();
+  await user(a);
+  await sync(a, [outside('W1', 40, 10)]);
+  const s = await state(a);
+  assert.equal(s.workout.week.done, 1);
+  assert.equal(s.card.days[s.today], 'w');
+  const history = (await a.call('GET', '/api/workouts')).data;
+  assert.ok(history.some((h) => h.source === 'health' && h.activity === 'walking' && h.minutes === 30));
+});
+
+test('short outside workouts are ignored', async () => {
+  const a = app();
+  await user(a);
+  await sync(a, [outside('S1', 20, 11)]);
+  const s = await state(a);
+  assert.equal(s.workout.week.done, 0);
+  assert.equal(s.card.days[s.today], 'c');
+  assert.equal((await a.call('GET', '/api/workouts')).data.filter((h) => h.source === 'health').length, 0);
+});
+
+test('a Watch recording of an in-app session counts once, before and after Finish', async () => {
+  const a = app();
+  await user(a);
+  const id = await startedAgo(a, 45);
+  await sync(a, [outside('M1', 40, 5, 200, 'strength')]);
+  assert.equal((await state(a)).workout.week.done, 0);
+  const fin = (await a.call('POST', `/api/workout/${id}/finish`, {})).data;
+  assert.equal(fin.week.done, 1);
+  assert.equal((await state(a)).workout.week.done, 1);
+  assert.equal((await dbWorkout(a, id)).kcal, 200);
+  const history = (await a.call('GET', '/api/workouts')).data;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].source, 'app');
+});
+
+test('a split recording attaches both halves', async () => {
+  const a = app();
+  await user(a);
+  const id = await startedAgo(a, 60);
+  await a.call('POST', `/api/workout/${id}/finish`, {});
+  await a.env.DB.prepare(`UPDATE workouts SET finished_at = ? WHERE id = ?`).bind(ago(0), id).run();
+  await sync(a, [outside('P1', 55, 35, 120), outside('P2', 30, 5, 80)]);
+  assert.equal((await dbWorkout(a, id)).kcal, 200);
+  assert.equal((await state(a)).workout.week.done, 1);
+});
+
+test('the largest overlap wins, and a tie goes to the earlier session', async () => {
+  const a = app();
+  const uid = await user(a);
+  const t = Date.now();
+  const at = (minutes) => new Date(t - minutes * 60000).toISOString();
+  const first = await startedAgo(a, 120);
+  await a.call('POST', `/api/workout/${first}/finish`, {});
+  await a.env.DB.prepare(`UPDATE workouts SET started_at = ?, finished_at = ? WHERE id = ?`).bind(at(120), at(60), first).run();
+  const second = await startedAgo(a, 60);
+  await a.env.DB.prepare(`UPDATE workouts SET started_at = ? WHERE id = ?`).bind(at(60), second).run();
+  const matched = async (uuid) => (await a.env.DB.prepare(`SELECT matched_workout_id AS id FROM health_workouts WHERE user_id = ? AND uuid = ?`).bind(uid, uuid).first()).id;
+  // 10 minutes with the first, 30 with the second.
+  await a.call('POST', '/api/health/sync', { workouts: [{ uuid: 'T1', activity: 'walking', start: at(70), end: at(30) }] });
+  assert.equal(await matched('T1'), second);
+  // 5 minutes either side of the boundary: a tie.
+  await a.call('POST', '/api/health/sync', { workouts: [{ uuid: 'T2', activity: 'walking', start: at(65), end: at(55) }] });
+  assert.equal(await matched('T2'), first);
+});
+
+test('discarding an in-app workout frees its match', async () => {
+  const a = app();
+  await user(a);
+  const id = await startedAgo(a, 45);
+  await sync(a, [outside('D1', 40, 5, 200)]);
+  assert.equal((await state(a)).workout.week.done, 0);
+  await a.call('POST', `/api/workout/${id}/cancel`, {});
+  assert.equal((await state(a)).workout.week.done, 1);
+});
+
+test('an in-app workout with no matches loses its calories', async () => {
+  const a = app();
+  const id = (await user(a), await startedAgo(a, 45));
+  await a.call('POST', `/api/workout/${id}/finish`, {});
+  await a.env.DB.prepare(`UPDATE workouts SET kcal = 999 WHERE id = ?`).bind(id).run();
+  await sync(a, []);
+  assert.equal((await dbWorkout(a, id)).kcal, null);
+});
+
+test("outside workouts don't advance the plan", async () => {
+  const a = app();
+  await user(a);
+  const before = (await state(a)).workout.next.day_index;
+  await sync(a, [outside('N1', 40, 10)]);
+  assert.equal((await state(a)).workout.next.day_index, before);
+});
+
+test("Claude's review brief includes the outside walk", async () => {
+  const a = app();
+  const uid = await user(a);
+  await sync(a, [outside('R1', 40, 10)]);
+  const { reviewBrief } = await import('../worker/coach.js');
+  const brief = await reviewBrief(a.env.DB, uid);
+  assert.ok(brief.workouts.some((w) => w.source === 'health' && w.activity === 'walking'));
+});

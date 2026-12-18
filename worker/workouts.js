@@ -5,7 +5,10 @@
 import { HttpError, newId } from './auth.js';
 import { getProfile, getGoal, updateProfile, logWeight, overview, todayIn } from './store.js';
 import { addDays } from './calc.js';
+import { rematch } from './health.js';
 import { BY_ID, buildPlan, estimateMinutes } from './planner.js';
+
+const OUTSIDE_MINUTES = 10;
 
 const int = (v, label, min, max, fallback) => {
   if (v === undefined || v === null || v === '') return fallback;
@@ -72,8 +75,9 @@ export function planView(plan) {
 async function activityOf(db, uid) {
   const profile = await getProfile(db, uid);
   const today = todayIn(profile.timezone);
-  const trained = (await db.prepare(`SELECT DISTINCT date FROM workouts WHERE user_id = ? AND status = 'done'`).bind(uid).all()).results.map((r) => r.date);
-  const rows = (await db.prepare(`SELECT date FROM workouts WHERE user_id = ?1 AND status = 'done' UNION SELECT date FROM daily_logs WHERE user_id = ?1 UNION SELECT date FROM weights WHERE user_id = ?1 ORDER BY date DESC`).bind(uid).all()).results.map((r) => r.date);
+  // Workouts recorded elsewhere stamp a workout day too, unless an in-app session already covers them.
+  const trained = (await db.prepare(`SELECT date FROM workouts WHERE user_id = ?1 AND status = 'done' UNION SELECT date FROM health_workouts WHERE user_id = ?1 AND matched_workout_id IS NULL AND minutes >= ${OUTSIDE_MINUTES}`).bind(uid).all()).results.map((r) => r.date);
+  const rows = (await db.prepare(`SELECT date FROM workouts WHERE user_id = ?1 AND status = 'done' UNION SELECT date FROM health_workouts WHERE user_id = ?1 AND matched_workout_id IS NULL AND minutes >= ${OUTSIDE_MINUTES} UNION SELECT date FROM daily_logs WHERE user_id = ?1 UNION SELECT date FROM weights WHERE user_id = ?1 ORDER BY date DESC`).bind(uid).all()).results.map((r) => r.date);
   const set = new Set(rows);
   // The last four weeks, Monday first, for the stamp card: 'w' a workout day, 'c' a check-in day.
   const start = addDays(weekStart(today), -21);
@@ -137,8 +141,14 @@ async function sessionView(db, workout) {
   };
 }
 
+// Workouts finished in the app plus unmatched ones recorded elsewhere (10 minutes or longer).
 async function weekCount(db, uid, today) {
-  return (await db.prepare(`SELECT COUNT(*) AS n FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ?`).bind(uid, weekStart(today)).first()).n;
+  const from = weekStart(today);
+  const [app, outside] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ?`).bind(uid, from).first(),
+    db.prepare(`SELECT COUNT(*) AS n FROM health_workouts WHERE user_id = ? AND matched_workout_id IS NULL AND minutes >= ${OUTSIDE_MINUTES} AND date >= ?`).bind(uid, from).first(),
+  ]);
+  return app.n + outside.n;
 }
 
 // A warning sign stays on Today until the owner says it has been checked or has passed, so it
@@ -240,6 +250,7 @@ export async function finishWorkout(db, uid, id, input = {}) {
   const note = input.note ? String(input.note).slice(0, 2000) : null;
   const symptoms = (Array.isArray(input.symptoms) ? input.symptoms : []).filter((x) => SYMPTOMS.includes(x));
   await db.prepare(`UPDATE workouts SET status = 'done', finished_at = COALESCE(finished_at, ?), effort = ?, feeling = ?, note = ?, symptoms = ? WHERE id = ?`).bind(new Date().toISOString(), effort, feeling, note, symptoms.length ? JSON.stringify(symptoms) : null, id).run();
+  await rematch(db, uid);
   const profile = await getProfile(db, uid);
   const done = await weekCount(db, uid, todayIn(profile.timezone));
   return { win: winMessage(done, profile.days_per_week), effort_meaning: effortMeaning(effort), advice: symptomAdvice(symptoms), week: { done, goal: profile.days_per_week || null } };
@@ -252,6 +263,7 @@ export async function cancelWorkout(db, uid, id) {
     db.prepare(`DELETE FROM workout_items WHERE workout_id = ?`).bind(id),
     db.prepare(`DELETE FROM workouts WHERE id = ?`).bind(id),
   ]);
+  await rematch(db, uid);
 }
 
 export async function workoutHistory(db, uid, days = 30) {
@@ -262,9 +274,11 @@ export async function workoutHistory(db, uid, days = 30) {
   for (const w of rows) {
     const s = await sessionView(db, w);
     out.push({ date: s.date, day_name: s.day_name, symptoms: s.symptoms, effort: s.effort, effort_meaning: effortMeaning(s.effort), feeling: s.feeling, note: s.note, kcal: s.kcal,
-      exercises: s.items.map(({ exercise_id, name, sets, reps, weight_kg, done }) => ({ exercise_id, name, sets, reps, weight_kg, done })) });
+      exercises: s.items.map(({ exercise_id, name, sets, reps, weight_kg, done }) => ({ exercise_id, name, sets, reps, weight_kg, done })), source: 'app' });
   }
-  return out;
+  const outside = (await db.prepare(`SELECT date, activity, minutes, kcal FROM health_workouts WHERE user_id = ? AND matched_workout_id IS NULL AND minutes >= ${OUTSIDE_MINUTES} AND date >= ? ORDER BY date DESC, start DESC`).bind(uid, from).all()).results;
+  const merged = [...out, ...outside.map((o) => ({ source: 'health', date: o.date, activity: o.activity, minutes: o.minutes, kcal: o.kcal }))];
+  return merged.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 // The quick first-run questions. Saves the answers, logs the first weight and builds the starter plan.
