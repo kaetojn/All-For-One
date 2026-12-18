@@ -13,6 +13,7 @@
 import { ensureSchema } from './schema.js';
 import { HttpError, signUp, checkPassword, requestReset, resetPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
 import * as oauth from './oauth.js';
+import * as apple from './apple.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
 import * as workouts from './workouts.js';
@@ -23,6 +24,29 @@ import * as bodyShape from './body.js';
 
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+const redirect = (location, headers = {}) => new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', ...headers } });
+
+// Sign in with Apple. The callback is a cross-site form POST from Apple, so it sits outside api() and its
+// Origin check; the single-use state is what ties it to a sign-in this site started.
+async function appleAuth(db, request, url, env) {
+  if (url.pathname === '/auth/apple' && request.method === 'GET') {
+    if (!apple.appleEnabled(env)) return redirect('/?auth_error=apple');
+    return redirect(await apple.startUrl(db, env, url.origin, url.searchParams.get('return_to')));
+  }
+  if (url.pathname === '/auth/apple/callback' && request.method === 'POST') {
+    try {
+      if (!apple.appleEnabled(env)) throw new Error('apple: not set up');
+      const form = new URLSearchParams(await request.text());
+      const { user, returnTo } = await apple.callback(db, env, form, url.origin, env.APPLE_FETCH || fetch);
+      return redirect(returnTo, { 'Set-Cookie': await sessionCookie(db, user.id) });
+    } catch (e) {
+      const taken = e instanceof HttpError && e.message === 'apple_email_taken';
+      if (!taken) console.error('apple sign-in failed:', e && e.message);
+      return redirect(`/?auth_error=${taken ? 'apple_email_taken' : 'apple'}`);
+    }
+  }
+  return json({ error: 'Not found.' }, 404);
+}
 
 async function api(db, request, path, env) {
   const method = request.method;
@@ -55,10 +79,10 @@ async function api(db, request, path, env) {
 
   const user = await sessionUser(db, request);
   if (path === '/api/state' && method === 'GET') {
-    if (!user) return json({ signed_in: false });
+    if (!user) return json({ signed_in: false, apple: apple.appleEnabled(env) });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id) });
+    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env) });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;
@@ -109,7 +133,7 @@ export default {
     const path = url.pathname;
     // Sign-in for Claude lives at /authorize, /token and /register. The /oauth/... spellings are kept as aliases.
     const signin = ['/authorize', '/token', '/register'].includes(path) ? path : path.startsWith('/oauth/') ? path.slice(6) : null;
-    const dynamic = path.startsWith('/api/') || signin || path.startsWith('/.well-known/') || path === '/mcp';
+    const dynamic = path.startsWith('/api/') || signin || path.startsWith('/.well-known/') || path === '/mcp' || path.startsWith('/auth/');
     if (!dynamic) return env.ASSETS.fetch(request);
     try {
       await ensureSchema(env.DB);
@@ -122,10 +146,11 @@ export default {
         return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } });
       }
       if (signin === '/register' && request.method === 'POST') return await oauth.register(env.DB, request);
-      if (signin === '/authorize' && (request.method === 'GET' || request.method === 'POST')) return await oauth.authorize(env.DB, request);
+      if (signin === '/authorize' && (request.method === 'GET' || request.method === 'POST')) return await oauth.authorize(env.DB, request, env);
       // Some clients check that the sign-in page exists before opening it.
       if (signin === '/authorize' && request.method === 'HEAD') return new Response(null, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       if (signin === '/token' && request.method === 'POST') return await oauth.token(env.DB, request);
+      if (path.startsWith('/auth/')) return await appleAuth(env.DB, request, url, env);
       if (path.startsWith('/api/')) return await api(env.DB, request, path, env);
       return json({ error: 'Not found.' }, 404);
     } catch (e) {

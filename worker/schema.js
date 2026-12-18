@@ -75,6 +75,10 @@ export const MIGRATIONS = [
   [
     `ALTER TABLE users ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    `CREATE TABLE apple_accounts (sub TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, refresh_token TEXT, created_at TEXT NOT NULL)`,
+    `CREATE TABLE apple_states (state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, return_to TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  ],
 ];
 
 let ready = null;
