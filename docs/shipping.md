@@ -17,7 +17,7 @@ The web app and the iOS app ship separately.
 
 Because the deploy runs the test suite, a failing test blocks the deploy.
 
-**Known issue:** the test `tracking: weight, measurements...` (`test/app.test.js:123`, `h.weights.length` is 1 instead of 2) fails on `main` too. Until it is fixed, a push to `main` will not deploy.
+**Known issue:** the test `tracking: weight, measurements...` (`test/app.test.js:123`, `h.weights.length` is 1 instead of 2) fails on `main` too. Until it is fixed, a push to `main` will not deploy. Remove this note when the test is fixed.
 
 ## Worker secrets
 
@@ -25,7 +25,7 @@ All are optional. Set them with `wrangler secret put NAME`.
 
 | Secret | If unset |
 | --- | --- |
-| `RESEND_API_KEY` | Reset emails are only logged, not sent. Fine for local preview, but production users get no emails. |
+| `RESEND_API_KEY` | Reset emails are only logged, not sent. Fine for local preview, but production users get no emails. The logged email includes the reset link itself, so production must have Resend set up. |
 | `EMAIL_FROM` | Same as above. Set it to a sender address on a domain verified in Resend. |
 | `APPLE_SERVICES_ID` | The Sign in with Apple button is hidden. |
 | `APPLE_TEAM_ID` | The Apple button is hidden. |

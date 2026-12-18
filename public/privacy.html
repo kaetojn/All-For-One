@@ -18,8 +18,15 @@
 
   <section class="stack">
     <h2>What is stored</h2>
-    <p>Your account (your email address, or your Sign in with Apple ID, and a hashed password if you use one), and what you track: your profile and goal, weight, measurements, food checks, workouts, notes and plans.</p>
-    <p>Progress photos are stored privately until you delete them. Body photos you send for an estimate wait in private storage until Claude reads them. Then they are deleted and only the estimate is kept.</p>
+    <p>Your account (your email address and a hashed password, if you use them), and what you track: your profile and goal, weight, measurements, food checks, workouts, notes and plans.</p>
+    <p>If you turn on reminders, your device's push subscription is stored. If you use Sign in with Apple, your Apple account ID and a refresh token are stored.</p>
+    <p>Photos are stored privately. What happens next depends on what you have connected:</p>
+    <ul class="stack">
+      <li>No AI: a photo stays private until you delete it.</li>
+      <li>Claude connected: a photo is deleted once Claude has read it and saved its estimate. Only the estimate is kept.</li>
+      <li>Your own API key: the photo is never stored on our server. Only the result is saved.</li>
+    </ul>
+    <p>Meal photos are only offered when one of those AI options is on, and follow the same rules.</p>
   </section>
 
   <section class="stack">
@@ -40,7 +47,7 @@
 
   <section class="stack">
     <h2>Contact</h2>
-    <p>Questions or requests: <a href="mailto:manlikewe@gmail.com">manlikewe@gmail.com</a></p>
+    <p>Sign in with Apple sends you to Apple to sign in. Questions or requests: <a href="mailto:manlikewe@gmail.com">manlikewe@gmail.com</a></p>
     <p><a href="/">Back to the app</a></p>
   </section>
 </main>
