@@ -1,10 +1,12 @@
 // Progress and meal photos. Only the analysis is kept. An uploaded photo waits privately in R2 until Claude
 // reads it, and is deleted as soon as Claude saves its estimate. If the browser already estimated the photo
 // with the user's own key, it is never stored: only its numbers are saved. A row with an empty object_key
-// has no photo, only its numbers.
+// has no photo, only its numbers. A photo uploaded while Claude is not connected is kept (keep = 1): it stays in
+// the user's gallery until they delete it, and Claude never lists, views or deletes it.
 
 import { HttpError, newId } from './auth.js';
 import { getProfile, todayIn } from './store.js';
+import { connectorStatus } from './oauth.js';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -12,7 +14,7 @@ const POSES = ['front', 'side', 'back'];
 
 const toBase64 = (buffer) => { let s = ''; const b = new Uint8Array(buffer); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 
-const view = (r) => ({ id: r.id, kind: r.kind, pose: r.pose, date: r.date, estimate: r.estimate ? JSON.parse(r.estimate) : null, estimated_by: r.estimated_by, url: r.object_key ? `/api/photo/${r.id}` : null });
+const view = (r) => ({ id: r.id, kind: r.kind, pose: r.pose, date: r.date, estimate: r.estimate ? JSON.parse(r.estimate) : null, estimated_by: r.estimated_by, kept: !!r.keep, url: r.object_key ? `/api/photo/${r.id}` : null });
 
 export async function upload(db, env, uid, request) {
   if (!env.PHOTOS) throw new HttpError(503, 'Photo storage is not set up yet.');
@@ -26,11 +28,12 @@ export async function upload(db, env, uid, request) {
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new HttpError(400, 'The photo must be under 4 MB.');
   const profile = await getProfile(db, uid);
+  const keep = (await connectorStatus(db, uid)).connected ? 0 : 1;
   const id = newId();
   const key = `${uid}/${kind}/${id}`;
   await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
-  await db.prepare(`INSERT INTO photos (id, user_id, kind, pose, date, object_key, estimate, estimated_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
-    .bind(id, uid, kind, kind === 'body' ? pose : null, todayIn(profile.timezone), key, new Date().toISOString()).run();
+  await db.prepare(`INSERT INTO photos (id, user_id, kind, pose, date, object_key, estimate, estimated_by, created_at, keep) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`)
+    .bind(id, uid, kind, kind === 'body' ? pose : null, todayIn(profile.timezone), key, new Date().toISOString(), keep).run();
   return view(await db.prepare(`SELECT * FROM photos WHERE id = ?`).bind(id).first());
 }
 
@@ -73,9 +76,22 @@ export async function listPhotos(db, uid, kind, limit = 60) {
   return (await q.all()).results.map(view);
 }
 
+// What Claude sees: every photo except the ones the user kept for themselves.
+export async function listPhotosForClaude(db, uid, kind, limit = 60) {
+  const q = kind ? db.prepare(`SELECT * FROM photos WHERE user_id = ? AND kind = ? AND keep = 0 ORDER BY created_at DESC LIMIT ?`).bind(uid, kind, limit) : db.prepare(`SELECT * FROM photos WHERE user_id = ? AND keep = 0 ORDER BY created_at DESC LIMIT ?`).bind(uid, limit);
+  return (await q.all()).results.map(view);
+}
+
 async function own(db, uid, id) {
   const row = await db.prepare(`SELECT * FROM photos WHERE id = ? AND user_id = ?`).bind(id, uid).first();
   if (!row) throw new HttpError(404, 'Photo not found.');
+  return row;
+}
+
+// A kept photo is not Claude's to see or delete, so it looks like any missing photo.
+async function ownForClaude(db, uid, id) {
+  const row = await own(db, uid, id);
+  if (row.keep) throw new HttpError(404, 'Photo not found.');
   return row;
 }
 
@@ -95,7 +111,7 @@ export async function deletePhoto(db, env, uid, id) {
 
 // For Claude: the image itself, so it can look during a review.
 export async function photoForClaude(db, env, uid, id) {
-  const row = await own(db, uid, id);
+  const row = await ownForClaude(db, uid, id);
   if (!row.object_key) throw new HttpError(404, 'This photo has already been analysed and deleted; only its estimate is kept.');
   const object = env.PHOTOS && (await env.PHOTOS.get(row.object_key));
   if (!object) throw new HttpError(404, 'Photo file is missing.');
@@ -103,10 +119,10 @@ export async function photoForClaude(db, env, uid, id) {
 }
 
 export async function saveEstimate(db, uid, id, input, env = {}) {
-  const row = await own(db, uid, id);
+  const row = await ownForClaude(db, uid, id);
   if (!input.estimate || typeof input.estimate !== 'object') throw new HttpError(400, 'Send an estimate object.');
   // The estimate is all that is kept: the photo goes as soon as it has been read.
   if (row.object_key && env.PHOTOS) await env.PHOTOS.delete(row.object_key);
-  await db.prepare(`UPDATE photos SET estimate = ?, estimated_by = 'claude', object_key = '' WHERE id = ?`).bind(JSON.stringify(input.estimate).slice(0, 2000), id).run();
+  await db.prepare(`UPDATE photos SET estimate = ?, estimated_by = 'claude', object_key = '' WHERE id = ? AND user_id = ? AND keep = 0`).bind(JSON.stringify(input.estimate).slice(0, 2000), id, uid).run();
   return view(await own(db, uid, id));
 }

@@ -134,10 +134,12 @@ export async function resetPassword(db, token, password) {
   const claimed = await db.prepare(`UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id`).bind(now, await sha256(String(token || '')), now).first();
   if (!claimed) throw new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
   const salt = randomToken(16);
-  // Bumping session_gen signs out every session issued before the reset.
+  // Bumping session_gen signs out every session issued before the reset, and Claude connector access ends too.
   await db.batch([
     db.prepare(`UPDATE users SET pass_hash = ?, salt = ?, session_gen = session_gen + 1 WHERE id = ?`).bind(await hashPassword(password, salt), salt, claimed.user_id),
     db.prepare(`UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL`).bind(now, claimed.user_id),
+    db.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(claimed.user_id),
+    db.prepare(`DELETE FROM oauth_codes WHERE user_id = ?`).bind(claimed.user_id),
   ]);
   return db.prepare(`SELECT id, email FROM users WHERE id = ?`).bind(claimed.user_id).first();
 }

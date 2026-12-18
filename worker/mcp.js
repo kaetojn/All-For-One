@@ -157,7 +157,7 @@ const TOOLS = [
     description: 'List the user\'s progress photos (kind "body", with pose and any estimate) or meal photos (kind "meal"), newest first.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['body', 'meal'] } } },
     readOnly: true,
-    run: (db, uid, a) => photos.listPhotos(db, uid, a.kind),
+    run: (db, uid, a) => photos.listPhotosForClaude(db, uid, a.kind),
   },
   {
     name: 'view_photo',

@@ -83,12 +83,14 @@ export async function vapidHeader(db, endpoint, contact) {
   return `vapid t=${unsigned}.${sig}, k=${keys.public}`;
 }
 
+// The VAPID contact is the operator's, never the user's: push services only need someone to reach about abuse.
+export const PUSH_CONTACT = 'manlikewe@gmail.com';
+
 async function push(db, uid, send = fetch) {
-  const user = await db.prepare(`SELECT email FROM users WHERE id = ?`).bind(uid).first();
   const subs = (await db.prepare(`SELECT endpoint FROM push_subs WHERE user_id = ?`).bind(uid).all()).results;
   let sent = 0;
   for (const { endpoint } of subs) {
-    const res = await send(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', 'Content-Length': '0', Authorization: await vapidHeader(db, endpoint, user.email) } }).catch(() => null);
+    const res = await send(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', 'Content-Length': '0', Authorization: await vapidHeader(db, endpoint, PUSH_CONTACT) } }).catch(() => null);
     if (res && (res.status === 404 || res.status === 410)) await db.prepare(`DELETE FROM push_subs WHERE endpoint = ?`).bind(endpoint).run();
     else if (res && res.ok) sent += 1;
   }

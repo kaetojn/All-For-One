@@ -386,6 +386,8 @@ test('reminders: quiet when there is nothing to say, signed when sent', async ()
   assert.equal(await runNudges(a.env.DB, new Date(`${day}T17:40:00Z`), send), 0, 'only once per slot');
   assert.equal(calls[0].url, 'https://web.push.apple.com/abc123');
   assert.match(calls[0].init.headers.Authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{80,}$/);
+  const claims = JSON.parse(Buffer.from(calls[0].init.headers.Authorization.match(/t=[^.]+\.([^.]+)\./)[1], 'base64url'));
+  assert.equal(claims.sub, 'mailto:manlikewe@gmail.com', 'the operator contact, never the user\'s email');
   assert.match((await a.call('GET', '/api/nudge')).data.body, /is ready/);
 
   // The signature verifies against the published key.
@@ -395,6 +397,55 @@ test('reminders: quiet when there is nothing to say, signed when sent', async ()
   const pub = await crypto.subtle.importKey('raw', Buffer.from(k, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
   assert.equal(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(sig, 'base64url'), Buffer.from(`${h}.${c}`)), true);
   assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://web.push.apple.com');
+});
+
+test('photos: a photo saved before Claude was connected is kept, never offered to Claude or deleted', async () => {
+  const { sha256 } = await import('../worker/auth.js');
+  const photos = await import('../worker/photos.js');
+  const a = await ready();
+  const db = a.env.DB;
+  const uid = (await db.prepare('SELECT id FROM users').first()).id;
+  const files = new Map();
+  a.env.PHOTOS = { put: async (k, v, o) => files.set(k, { v, o }), get: async (k) => (files.has(k) ? { body: files.get(k).v, httpMetadata: files.get(k).o.httpMetadata, arrayBuffer: async () => files.get(k).v } : null), delete: async (k) => files.delete(k) };
+
+  // Uploaded with no Claude connected.
+  const { default: worker } = await import('../worker/index.js');
+  const cookie = [...a.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  const upload = async (pose) => { const res = await worker.fetch(new Request(`${ORIGIN}/api/photos?kind=body&pose=${pose}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', Cookie: cookie }, body: new Uint8Array(10) }), a.env); return { status: res.status, data: await res.json() }; };
+  const up = await upload('front');
+  assert.equal(up.status, 201);
+  assert.equal(up.data.kept, true);
+
+  // Now Claude connects.
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  await db.batch([
+    db.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, expires_at) VALUES (?, 'access', 'c', ?, ?)`).bind(await sha256('kept-access'), uid, exp),
+    db.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, expires_at) VALUES (?, 'refresh', 'c', ?, ?)`).bind(await sha256('kept-refresh'), uid, exp),
+  ]);
+  assert.equal((await a.call('GET', '/api/state')).data.claude.connected, true);
+  const tool = async (name, args) => (await a.call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, { Authorization: 'Bearer kept-access' })).data.result;
+
+  const listed = await tool('list_photos', { kind: 'body' });
+  assert.deepEqual(JSON.parse(listed.content[0].text), [], 'not offered to Claude');
+  assert.equal((await tool('view_photo', { id: up.data.id })).isError, true);
+  assert.equal((await tool('save_photo_estimate', { id: up.data.id, estimate: { body_fat_low: 20, body_fat_high: 25 } })).isError, true);
+  await assert.rejects(() => photos.saveEstimate(db, uid, up.data.id, { estimate: { body_fat_low: 20, body_fat_high: 25 } }, a.env), /not found/);
+
+  // Still there for the user.
+  assert.equal(files.size, 1, 'the image is not deleted');
+  const mine = (await a.call('GET', '/api/photos?kind=body')).data;
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].estimate, null);
+  assert.notEqual(mine[0].url, null);
+
+  // A photo taken after connecting is Claude's to review as before.
+  const later = await upload('side');
+  assert.equal(later.data.kept, false);
+  assert.deepEqual(JSON.parse((await tool('list_photos', { kind: 'body' })).content[0].text).map((p) => p.id), [later.data.id]);
+
+  // The user can still delete a kept photo.
+  assert.equal((await a.call('DELETE', `/api/photo/${up.data.id}`)).status, 200);
+  assert.equal(files.size, 1);
 });
 
 test('meal plans, prices and the refresh request', async () => {
@@ -427,7 +478,10 @@ test('photos: stored privately for Claude, browser estimates validated, owner on
   const req = (q, type = 'image/jpeg', size = 10) => new Request(`https://app.test/api/photos?${q}`, { method: 'POST', headers: { 'Content-Type': type }, body: new Uint8Array(size) });
   await assert.rejects(() => photos.upload(db, env, uid, req('kind=body')), /Pose/);
   await assert.rejects(() => photos.upload(db, env, uid, req('kind=meal', 'text/html')), /JPEG/);
+  // Claude is connected, so this photo is offered for review.
+  await db.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, expires_at) VALUES ('r1', 'refresh', 'c', ?, ?)`).bind(uid, Math.floor(Date.now() / 1000) + 3600).run();
   const body = await photos.upload(db, env, uid, req('kind=body&pose=front'));
+  assert.equal(body.kept, false);
   assert.equal(body.estimate, null, 'waits for Claude to read it');
   assert.notEqual(body.url, null);
   assert.equal(files.size, 1, 'kept only until it is read');
@@ -575,8 +629,17 @@ test('password reset by email', async () => {
   assert.ok(a.env.MAILER.sent[0].text.includes(`${ORIGIN}/?reset=${token}`));
 
   assert.equal((await a.call('POST', '/api/password/reset', { token, password: 'short' })).status, 400);
+  const uid = (await a.env.DB.prepare(`SELECT id FROM users WHERE email = 'me@example.com'`).first()).id;
+  await a.env.DB.batch([
+    a.env.DB.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, expires_at) VALUES ('t1', 'refresh', 'c', ?, ?)`).bind(uid, Date.now()),
+    a.env.DB.prepare(`INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, challenge, expires_at) VALUES ('c1', 'c', ?, 'https://claude.ai', 'x', ?)`).bind(uid, Date.now()),
+    a.env.DB.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, user_id, expires_at) VALUES ('t2', 'refresh', 'c', 'someone-else', ?)`).bind(Date.now()),
+  ]);
   const reset = await a.call('POST', '/api/password/reset', { token, password: 'a brand new password' });
   assert.equal(reset.status, 200);
+  assert.equal((await a.env.DB.prepare(`SELECT COUNT(*) AS n FROM oauth_tokens WHERE user_id = ?`).bind(uid).first()).n, 0, 'Claude connector access ends');
+  assert.equal((await a.env.DB.prepare(`SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = ?`).bind(uid).first()).n, 0);
+  assert.equal((await a.env.DB.prepare(`SELECT COUNT(*) AS n FROM oauth_tokens WHERE user_id = 'someone-else'`).first()).n, 1, 'other users keep theirs');
   assert.equal(reset.data.user.email, 'me@example.com');
   assert.equal((await a.call('GET', '/api/state')).data.signed_in, true, 'the fresh cookie works straight away');
   a.signOut();
