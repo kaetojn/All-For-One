@@ -786,3 +786,19 @@ test('the app page carries a content security policy', async () => {
   const css = await a.call('GET', '/styles.css');
   assert.equal(css.headers.get('Content-Security-Policy'), null);
 });
+
+test('the password reset script writes a hash the app accepts, for that account only', async () => {
+  const { resetStatement } = await import('../scripts/reset-password.js');
+  const a = app();
+  await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' });
+  a.signOut();
+  await a.call('POST', '/api/signup', { email: 'other@example.com', password: 'another good password' });
+  a.signOut();
+  await assert.rejects(resetStatement('short', 'me@example.com'), /at least 10/);
+  await assert.rejects(resetStatement('a brand new passphrase'), /Say which account/);
+  await a.env.DB.prepare(await resetStatement('a brand new passphrase', 'Me@Example.com')).run();
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'correct horse battery' })).status, 401, 'the old password stops working');
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'a brand new passphrase' })).status, 200, 'the new one signs in');
+  a.signOut();
+  assert.equal((await a.call('POST', '/api/login', { email: 'other@example.com', password: 'another good password' })).status, 200, 'other accounts are untouched');
+});
