@@ -6,6 +6,7 @@ export const USER_TABLES = [
   'profiles', 'goals', 'weights', 'measurements', 'daily_logs', 'targets', 'oauth_codes', 'oauth_tokens',
   'workout_plans', 'workouts', 'reviews', 'health_days', 'push_subs', 'nudges_sent', 'meal_plans',
   'price_refresh', 'photos', 'user_prices', 'password_resets', 'apple_accounts',
+  'health_workouts',
 ];
 
 export async function deleteAccount(db, env, uid, send = fetch) {

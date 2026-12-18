@@ -1,0 +1,80 @@
+// Apple Health data posted by the iPhone app: daily numbers, weigh-ins and workouts recorded elsewhere.
+import { HttpError } from './auth.js';
+import { getProfile, logWeight, todayIn } from './store.js';
+
+const REFUSED = 'That Health data could not be saved. Update the app and try again.';
+const LIMITS = { days: 400, weights: 400, workouts: 1000, deleted_workouts: 1000 };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ACTIVITY = /^[a-z_]{1,40}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const refuse = () => { throw new HttpError(400, REFUSED); };
+
+function list(payload, name) {
+  const value = payload[name];
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > LIMITS[name]) refuse();
+  return value;
+}
+
+function date(value) {
+  if (typeof value !== 'string' || !DATE.test(value) || Number.isNaN(Date.parse(value + 'T00:00:00Z'))) refuse();
+  return value;
+}
+
+// A missing number stays missing; anything present must be a whole, sensible count.
+function count(value, max) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) refuse();
+  return Math.round(value);
+}
+
+function instant(value) {
+  const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+  if (Number.isNaN(ms)) refuse();
+  return ms;
+}
+
+function validate(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) refuse();
+  const rows = (name) => list(payload, name).map((r) => { if (!r || typeof r !== 'object' || Array.isArray(r)) refuse(); return r; });
+  const days = rows('days').map((d) => ({
+    date: date(d.date), steps: count(d.steps, 1e6), active_kcal: count(d.active_kcal, 1e5), exercise_minutes: count(d.exercise_minutes, 1440),
+  }));
+  const weights = rows('weights').map((w) => {
+    if (typeof w.kg !== 'number' || !(w.kg >= 25 && w.kg <= 400)) refuse();
+    return { date: date(w.date), kg: w.kg };
+  });
+  const workouts = rows('workouts').map((w) => {
+    if (typeof w.uuid !== 'string' || !w.uuid || w.uuid.length > 100) refuse();
+    if (typeof w.activity !== 'string' || !ACTIVITY.test(w.activity)) refuse();
+    const start = instant(w.start);
+    const end = instant(w.end);
+    if (end <= start || end - start > DAY_MS) refuse();
+    return { uuid: w.uuid, activity: w.activity, start: new Date(start).toISOString(), startMs: start, end: new Date(end).toISOString(), minutes: Math.round((end - start) / 60000), kcal: count(w.kcal, 1e5) };
+  });
+  const deleted = list(payload, 'deleted_workouts').map((u) => { if (typeof u !== 'string' || !u || u.length > 100) refuse(); return u; });
+  return { days, weights, workouts, deleted };
+}
+
+export async function sync(db, uid, payload) {
+  // Everything is checked before anything is written, so a refused sync saves nothing.
+  const { days, weights, workouts, deleted } = validate(payload);
+  const profile = await getProfile(db, uid);
+  const statements = [];
+  for (const d of days) {
+    statements.push(db.prepare(`INSERT INTO health_days (user_id, date, steps, active_kcal, exercise_minutes) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, date) DO UPDATE SET steps = COALESCE(excluded.steps, steps), active_kcal = COALESCE(excluded.active_kcal, active_kcal), exercise_minutes = COALESCE(excluded.exercise_minutes, exercise_minutes)`)
+      .bind(uid, d.date, d.steps, d.active_kcal, d.exercise_minutes));
+  }
+  for (const w of workouts) {
+    statements.push(db.prepare(`INSERT INTO health_workouts (user_id, uuid, activity, start, end, minutes, kcal, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, uuid) DO UPDATE SET activity = excluded.activity, start = excluded.start, end = excluded.end, minutes = excluded.minutes, kcal = excluded.kcal, date = excluded.date`)
+      .bind(uid, w.uuid, w.activity, w.start, w.end, w.minutes, w.kcal, todayIn(profile.timezone, new Date(w.startMs))));
+  }
+  for (const u of deleted) statements.push(db.prepare(`DELETE FROM health_workouts WHERE user_id = ? AND uuid = ?`).bind(uid, u));
+  statements.push(db.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(new Date().toISOString(), uid));
+  await db.batch(statements);
+  for (const w of weights) await logWeight(db, uid, w, 'health');
+  return { ok: true, health: null };
+}

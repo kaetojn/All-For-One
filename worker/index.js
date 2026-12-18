@@ -18,6 +18,7 @@ import { deleteAccount } from './account.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
 import * as workouts from './workouts.js';
+import * as health from './health.js';
 import * as coach from './coach.js';
 import * as meals from './meals.js';
 import * as photos from './photos.js';
@@ -116,6 +117,7 @@ async function api(db, request, path, env) {
   if (path === '/api/goal' && method === 'PUT') return json(await store.setGoal(db, uid, body));
   if (path === '/api/weight' && method === 'POST') return json(await store.logWeight(db, uid, body));
   if (path.startsWith('/api/weight/') && method === 'DELETE') { await store.deleteWeight(db, uid, path.slice(12)); return json({ ok: true }); }
+  if (path === '/api/health/sync' && method === 'POST') return json(await health.sync(db, uid, body));
   if (path === '/api/measurements' && method === 'POST') return json(await store.logMeasurements(db, uid, body));
   if (path === '/api/day' && method === 'POST') return json(await store.logDay(db, uid, body));
   if (path === '/api/history' && method === 'GET') return json(await store.history(db, uid, new URL(request.url).searchParams.get('days')));
