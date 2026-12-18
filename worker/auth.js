@@ -108,17 +108,22 @@ export async function requestReset(db, env, email, origin) {
   const token = randomToken();
   const tokenHash = await sha256(token);
   const allowed = !!user && !!user.pass_hash && recent.n < MAX_RESETS_PER_HOUR;
-  // Unknown or ineligible: write a throwaway row-less statement so the work stays alike.
+  // Unknown or ineligible: run an insert that stores nothing (WHERE 0), so the database work stays alike.
   await (allowed
     ? db.prepare(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`).bind(tokenHash, user.id, now, now + RESET_HOUR)
     : db.prepare(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at, used_at) SELECT ?, '', ?, ?, ? WHERE 0`).bind(tokenHash, now, now, now)
   ).run();
   if (!allowed) return;
-  await mailer(env).send({
+  // A send failure must not change the response, or it would reveal that the account exists.
+  try {
+    await mailer(env).send({
     to: email,
     subject: 'Reset your All For One password',
     text: `Use this link to choose a new password:\n\n${origin}/?reset=${token}\n\nThe link lasts an hour. If you didn't ask for it, you can ignore this email.`,
-  });
+    });
+  } catch (e) {
+    console.error('reset email failed:', e && e.message);
+  }
 }
 
 export async function resetPassword(db, token, password) {

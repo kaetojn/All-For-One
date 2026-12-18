@@ -619,4 +619,18 @@ test('password reset by email', async () => {
 
   for (let i = 0; i < 4; i++) await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
   assert.equal(a.env.MAILER.sent.length, 3, 'no more than three emails in an hour');
+
+  // A failing mailer must not change the response.
+  const b = app();
+  b.env.MAILER = { async send() { throw new Error('mail down'); } };
+  await b.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' });
+  b.signOut();
+  const realConsoleError = console.error;
+  console.error = () => {};
+  try {
+    const failing = await b.call('POST', '/api/password/forgot', { email: 'me@example.com' });
+    const none = await b.call('POST', '/api/password/forgot', { email: 'nobody@example.com' });
+    assert.equal(failing.status, 200);
+    assert.deepEqual(failing.data, none.data);
+  } finally { console.error = realConsoleError; }
 });
