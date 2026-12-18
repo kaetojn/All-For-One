@@ -233,12 +233,14 @@ test('a failure to start goes back to the app with an error', async () => {
 test('return_to stays on this site', async () => {
   const ctx = appleApp();
   await appleSignIn(ctx, { email: 'r@example.com', email_verified: true });
-  for (const returnTo of ['//evil.example', '/\t/evil.example', '/\\evil.example', 'https://evil.example/', '/ok\n']) {
+  for (const returnTo of ['//evil.example', '/\t/evil.example', '/\\evil.example', 'https://evil.example/', '/ok\n', '/.//evil.example', '/..//evil.example', '/a/..//evil.example']) {
     const { res } = await appleSignIn(ctx, {}, { returnTo });
     assert.equal(res.headers.get('Location'), '/', JSON.stringify(returnTo));
   }
   const ok = await appleSignIn(ctx, {}, { returnTo: '/authorize?client_id=abc&state=x' });
   assert.equal(ok.res.headers.get('Location'), '/authorize?client_id=abc&state=x');
+  const plain = await appleSignIn(ctx, {}, { returnTo: '/authorize?client_id=x' });
+  assert.equal(plain.res.headers.get('Location'), '/authorize?client_id=x');
 });
 
 test('the Claude consent page offers Apple when it is set up', async () => {

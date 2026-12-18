@@ -19,7 +19,8 @@ function safeReturn(r, origin) {
   if (typeof r !== 'string' || !r.startsWith('/') || /[\u0000-\u001f\u007f\\]/.test(r)) return '/';
   try {
     const u = new URL(r, origin);
-    return u.origin === origin ? u.pathname + u.search + u.hash : '/';
+    // Dot segments can collapse "/.//host" to "//host", which a browser would read as another site.
+    return u.origin === origin && !u.pathname.startsWith('//') ? u.pathname + u.search + u.hash : '/';
   } catch { return '/'; }
 }
 
