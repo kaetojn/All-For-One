@@ -1,7 +1,7 @@
 // Service worker: keeps the app shell opening without signal, and shows reminders.
 // The API is never cached: data always comes from the server, and a failed save says so.
-const SHELL = 'shell-v5';
-const FILES = ['/', '/styles.css', '/app.js', '/estimate.js', '/icon.svg', '/manifest.webmanifest'];
+const SHELL = 'shell-v6';
+const FILES = ['/', '/privacy', '/styles.css', '/app.js', '/estimate.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // The shell: the network first so updates land at once, the saved copy when there is no signal.
-  const key = req.mode === 'navigate' ? '/' : req;
+  // Pages are kept under their own path (the privacy page); any other address opens the app.
+  const key = req.mode === 'navigate' ? (FILES.includes(url.pathname) ? url.pathname : '/') : req;
   event.respondWith(fetch(req).then((res) => {
     if (res.ok && (req.mode === 'navigate' || FILES.includes(url.pathname) || url.pathname.endsWith('.js'))) caches.open(SHELL).then((c) => c.put(key, res.clone()));
     return res;

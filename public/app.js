@@ -1,5 +1,5 @@
 import { drawSketch } from '/sketch.js';
-import { keyStore, estimatePhoto } from '/estimate.js';
+import { keyStore, keyProblem, estimatePhoto } from '/estimate.js';
 import { pickFigure, figureLabel, figureStrip, mountFigure } from '/figures.js';
 // All For One web app. No build step and no dependencies: this file is served as written.
 // The server stores metric values; this file converts for display when the profile says imperial.
@@ -143,8 +143,8 @@ async function load() {
   state.data = await api('GET', '/api/state');
   const d = state.data;
   // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
-  if (!d.signed_in && state.wasSignedIn) keyStore.set(null);
-  state.wasSignedIn = !!d.signed_in;
+  // A key belongs to whoever saved it: signed out (even by an expired session) means it goes.
+  if (!d.signed_in) keyStore.set(null);
   if (d.signed_in) {
     if (!d.profile.onboarded_at) state.view = 'intro';
     else if (state.view === 'intro') state.view = 'tabs';
@@ -227,7 +227,7 @@ function authScreen() {
       ${swap(signup ? 'login' : 'signup', signup ? 'I already have an account' : 'Create an account')}`;
   }
   return `<div class="auth-page"><main class="auth-card fade">${inner}
-    <p class="muted small"><a href="/privacy.html">Privacy</a></p>
+    <p class="muted small"><a href="/privacy">Privacy</a></p>
   </main></div>`;
 }
 
@@ -920,7 +920,7 @@ function youScreen() {
     </div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
-      <a class="rowlink" href="/privacy.html"><span>Privacy</span></a>
+      <a class="rowlink" href="/privacy"><span>Privacy</span></a>
       ${rowlink('data-action="sub" data-value="delete"', 'Delete account', '')}
     </div>
     <p class="group-note">Exercise photos are from the public-domain Free Exercise DB.</p></section>`;
@@ -1174,6 +1174,8 @@ document.addEventListener('submit', (e) => {
   } else if (form.id === 'nudges') {
     save(() => enableReminders([v.t1, v.t2]), 'Reminders are on.');
   } else if (form.id === 'api-key') {
+    const problem = keyProblem(v.key);
+    if (problem) return toast(problem, null, true);
     keyStore.set(String(v.key).trim());
     toast('Key saved in this browser.');
     render();
@@ -1424,7 +1426,7 @@ async function act(el) {
     return toast('Entry deleted.', () => api('POST', '/api/weight', { kg: Number(kg), date }));
   }
   if (a === 'copy') return navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied.'), () => toast('Copy failed. Select the text and copy it by hand.', null, true));
-  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; await api('POST', '/api/logout', {}); keyStore.set(null); state.view = 'tabs'; state.sub = null; return load(); }
+  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; keyStore.set(null); await api('POST', '/api/logout', {}); state.view = 'tabs'; state.sub = null; return load(); }
 }
 
 document.addEventListener('click', (e) => {
