@@ -1156,8 +1156,12 @@ const tickToast = () => { const left = state.session.items.filter((i) => !i.done
 
 const go = (view, dir = 'push') => move(() => { state.view = view; state.open = null; render(); window.scrollTo(0, 0); }, dir);
 
+// Actions on the workout in progress. Once it is finished or discarded, a late or double tap does nothing.
+const SESSION_ACTIONS = new Set(['set-go', 'tick', 'set-mark', 'set-done', 'step', 'to-finish', 'finish', 'cancel-workout']);
+
 async function act(el) {
   const a = el.dataset.action;
+  if (SESSION_ACTIONS.has(a) && (!state.session || state.finishing)) return;
   const s = state.intro;
   // First-run questions
   if (a === 'intro-pick') { s[el.dataset.key] = el.dataset.value; return move(() => { s.step += 1; render(); }, 'push'); }
@@ -1245,9 +1249,12 @@ async function act(el) {
     const f = state.finish;
     // Skip drops the questions, never a symptom: anything picked is always sent.
     const body = el.dataset.skip ? { symptoms: f.symptoms } : { effort: f.effort, feeling: f.feeling, symptoms: f.symptoms };
-    await itemQueue;
-    state.result = await api('POST', `/api/workout/${state.session.id}/finish`, body);
-    state.session = null;
+    state.finishing = true;
+    try {
+      await itemQueue;
+      state.result = await api('POST', `/api/workout/${state.session.id}/finish`, body);
+      state.session = null;
+    } finally { state.finishing = false; }
     state.data = await api('GET', '/api/state');
     return go('celebrate');
   }
