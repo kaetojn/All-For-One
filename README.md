@@ -76,8 +76,6 @@ Pushing to `main` runs the tests and deploys the Worker. The repository needs tw
 
 The optional Worker secrets (reset emails, Sign in with Apple) and the Apple setup are in `docs/shipping.md`. The deploy token also needs R2 edit permission for the photo bucket. The session signing key is generated on first use and stored in the database.
 
-Note: a known failing test currently blocks the deploy; see `docs/shipping.md`.
-
 ## Credits
 
 Exercise data and photos come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), which is in the public domain.

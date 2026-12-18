@@ -100,11 +100,13 @@ test('cross-site writes are refused', async () => {
 test('tracking: weight, measurements, day log, goal and target flow into the overview', async () => {
   const a = app();
   await owner(a);
+  // Ten days ago: inside the 30-day history window below, whatever today is.
+  const earlier = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
   assert.equal((await a.call('POST', '/api/weight', { kg: 5 })).status, 400);
-  assert.equal((await a.call('POST', '/api/weight', { kg: 90, date: '2026-11-01' })).status, 200);
+  assert.equal((await a.call('POST', '/api/weight', { kg: 90, date: earlier })).status, 200);
   await a.call('POST', '/api/weight', { kg: 89.2 });
   assert.equal((await a.call('POST', '/api/measurements', { values: { elbow: 30 } })).status, 400);
-  await a.call('POST', '/api/measurements', { date: '2026-11-01', values: { neck: 38, waist: 95 } });
+  await a.call('POST', '/api/measurements', { date: earlier, values: { neck: 38, waist: 95 } });
   await a.call('POST', '/api/measurements', { values: { waist: 93 } }); // neck carries forward
   await a.call('POST', '/api/day', { calories: 2100, target_met: true });
   await a.call('POST', '/api/day', { protein_g: 150 }); // keeps calories

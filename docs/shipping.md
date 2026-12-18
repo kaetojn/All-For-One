@@ -17,8 +17,6 @@ The web app and the iOS app ship separately.
 
 Because the deploy runs the test suite, a failing test blocks the deploy.
 
-**Known issue:** the test `tracking: weight, measurements...` (`test/app.test.js:123`, `h.weights.length` is 1 instead of 2) fails on `main` too. Until it is fixed, a push to `main` will not deploy. Remove this note when the test is fixed.
-
 ## Worker secrets
 
 All are optional. Set them with `wrangler secret put NAME`.
