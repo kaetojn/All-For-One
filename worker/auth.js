@@ -117,9 +117,9 @@ export async function requestReset(db, env, email, origin) {
   // A send failure must not change the response, or it would reveal that the account exists.
   try {
     await mailer(env).send({
-    to: email,
-    subject: 'Reset your All For One password',
-    text: `Use this link to choose a new password:\n\n${origin}/?reset=${token}\n\nThe link lasts an hour. If you didn't ask for it, you can ignore this email.`,
+      to: email,
+      subject: 'Reset your All For One password',
+      text: `Use this link to choose a new password:\n\n${origin}/?reset=${token}\n\nThe link lasts an hour. If you didn't ask for it, you can ignore this email.`,
     });
   } catch (e) {
     console.error('reset email failed:', e && e.message);
