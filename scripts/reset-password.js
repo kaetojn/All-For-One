@@ -1,8 +1,8 @@
-// Set a new password for the app's owner, for when the old one is forgotten.
+// Set a new password for one account, for when the old one is forgotten and email reset is not set up.
 //
-//   node scripts/reset-password.js            the live app (Cloudflare D1)
+//   node scripts/reset-password.js you@example.com     the live app (Cloudflare D1)
 //
-// It shows the account's email, asks for a new password twice (nothing is shown as you type), and
+// The email can be left out while there is only one account. It shows the account's email, asks for a new password twice (nothing is shown as you type), and
 // writes only the new salted hash to the database. Devices already signed in stay signed in, and the
 // Claude connector keeps working: its tokens are separate.
 //
@@ -19,12 +19,15 @@ const DATABASE = 'all-for-one';
 const WRANGLER = 'wrangler@4.162.0';
 const MIN_LENGTH = 10; // the same rule as sign-up
 
-// The SQL for a reset: a new salt and hash for the one account.
-export async function resetStatement(password) {
+const quote = (s) => `'${String(s).replaceAll("'", "''")}'`;
+
+// The SQL for a reset: a new salt and hash for the one account with this email, and nobody else.
+export async function resetStatement(password, email) {
   if (String(password).length < MIN_LENGTH) throw new Error(`Use a password of at least ${MIN_LENGTH} characters.`);
+  if (!email) throw new Error('Say which account: node scripts/reset-password.js you@example.com');
   const salt = randomToken(16);
   const hash = await hashPassword(password, salt);
-  return `UPDATE users SET pass_hash = '${hash}', salt = '${salt}'`;
+  return `UPDATE users SET pass_hash = '${hash}', salt = '${salt}' WHERE email = ${quote(String(email).trim().toLowerCase())}`;
 }
 
 function d1(sql) {
@@ -46,14 +49,16 @@ function askHidden(question) {
 }
 
 async function main() {
+  const wanted = process.argv[2]?.trim().toLowerCase();
   console.log('Looking up the account…');
-  const rows = d1('SELECT email FROM users')[0].results;
-  if (!rows.length) { console.log('There is no account yet. Open the app to create one.'); return; }
+  const rows = d1(wanted ? `SELECT email FROM users WHERE email = ${quote(wanted)}` : 'SELECT email FROM users LIMIT 2')[0].results;
+  if (!rows.length) { console.log(wanted ? `There is no account for ${wanted}. Nothing was changed.` : 'There is no account yet. Open the app to create one.'); return; }
+  if (rows.length > 1) { console.log('There is more than one account. Say which: node scripts/reset-password.js you@example.com'); process.exitCode = 1; return; }
   console.log(`Account: ${rows[0].email}`);
   const first = await askHidden(`New password (${MIN_LENGTH} or more characters): `);
   const again = await askHidden('Type it again: ');
   if (first !== again) { console.log('The two passwords did not match. Nothing was changed.'); process.exitCode = 1; return; }
-  d1(await resetStatement(first));
+  d1(await resetStatement(first, rows[0].email));
   console.log(`Done. Sign in as ${rows[0].email} with the new password.`);
 }
 

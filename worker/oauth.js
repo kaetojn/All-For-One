@@ -3,6 +3,7 @@
 // Codes and tokens are stored hashed, so a copy of the database can't be replayed.
 
 import { HttpError, checkPassword, sessionUser, sessionCookie, randomToken, sha256, b64url } from './auth.js';
+import { appleEnabled } from './apple.js';
 
 const ACCESS_SECONDS = 3600;
 const REFRESH_SECONDS = 180 * 86400;
@@ -86,11 +87,14 @@ async function readRequest(db, params) {
   return { client, fields };
 }
 
-function consentPage(client, fields, user, message) {
+function consentPage(client, fields, user, message, env) {
   const hidden = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('');
+  // Signing in with Apple leaves this page and comes back to the same request, now signed in.
+  const back = `/authorize?${new URLSearchParams(Object.entries(fields).filter(([, v]) => v))}`;
+  const withApple = appleEnabled(env) ? `<p><a class="ghost" href="${esc(`/auth/apple?return_to=${encodeURIComponent(back)}`)}">Continue with Apple</a></p>` : '';
   const signIn = user
     ? `<p class="muted">Signed in as ${esc(user.email)}.</p>`
-    : `<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label>`;
+    : `${withApple}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label>`;
   return page('Connect to All For One', `<h1>Connect ${esc(client.name)}</h1>
     <p>${esc(client.name)} is asking to read and update your All For One data: profile, goals, weight, measurements, daily logs and calorie targets.</p>
     ${message ? `<p class="error">${esc(message)}</p>` : ''}
@@ -100,13 +104,13 @@ function consentPage(client, fields, user, message) {
     </form>`, message ? 401 : 200);
 }
 
-export async function authorize(db, request) {
+export async function authorize(db, request, env) {
   const url = new URL(request.url);
   if (request.method === 'GET') {
     const { error, client, fields } = await readRequest(db, url.searchParams);
     await note(db, 'authorize_page', !error, error ? `status=${error.status} params=${[...url.searchParams.keys()].join(',')} method=${url.searchParams.get('code_challenge_method')}` : '');
     if (error) return error;
-    return consentPage(client, fields, await sessionUser(db, request));
+    return consentPage(client, fields, await sessionUser(db, request), '', env);
   }
   const form = new URLSearchParams(await request.text());
   const { error, client, fields } = await readRequest(db, form);
@@ -121,7 +125,7 @@ export async function authorize(db, request) {
   const headers = new Headers();
   if (!user) {
     try { user = await checkPassword(db, form.get('email'), form.get('password')); } catch (e) {
-      if (e instanceof HttpError) { await note(db, 'authorize_signin', false, e.message); return consentPage(client, fields, null, e.message); }
+      if (e instanceof HttpError) { await note(db, 'authorize_signin', false, e.message); return consentPage(client, fields, null, e.message, env); }
       throw e;
     }
     headers.append('Set-Cookie', await sessionCookie(db, user.id));
@@ -186,4 +190,17 @@ export async function bearerUser(db, request) {
   const row = await db.prepare(`SELECT user_id, expires_at FROM oauth_tokens WHERE token_hash = ? AND kind = 'access'`).bind(await sha256(match[1])).first();
   if (!row || row.expires_at < now()) return null;
   return { id: row.user_id };
+}
+
+// Connected means Claude holds a live refresh token for this user.
+export async function connectorStatus(db, uid) {
+  const row = await db.prepare(`SELECT 1 AS found FROM oauth_tokens WHERE user_id = ? AND kind = 'refresh' AND expires_at > ? LIMIT 1`).bind(uid, now()).first();
+  return { connected: !!row };
+}
+
+export async function disconnect(db, uid) {
+  await db.batch([
+    db.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(uid),
+    db.prepare(`DELETE FROM oauth_codes WHERE user_id = ?`).bind(uid),
+  ]);
 }

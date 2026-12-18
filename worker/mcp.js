@@ -135,7 +135,7 @@ const TOOLS = [
     description: `Read the stored grocery price list for a chain (${meals.CHAINS.join(', ')}), or all chains. Each price has the date it was last checked.`,
     inputSchema: { type: 'object', properties: { chain: { type: 'string' } } },
     readOnly: true,
-    run: (db, uid, a) => meals.getPrices(db, a.chain),
+    run: (db, uid, a) => meals.getPrices(db, uid, a.chain),
   },
   {
     name: 'set_prices',
@@ -157,7 +157,7 @@ const TOOLS = [
     description: 'List the user\'s progress photos (kind "body", with pose and any estimate) or meal photos (kind "meal"), newest first.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['body', 'meal'] } } },
     readOnly: true,
-    run: (db, uid, a) => photos.listPhotos(db, uid, a.kind),
+    run: (db, uid, a) => photos.listPhotosForClaude(db, uid, a.kind),
   },
   {
     name: 'view_photo',

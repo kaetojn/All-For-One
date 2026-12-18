@@ -1,7 +1,7 @@
-// Reviews, the Apple Health sync endpoint, and reminders.
+// Reviews, Apple Health days, and reminders.
 
-import { HttpError, newId, randomToken, sha256, b64url } from './auth.js';
-import { getProfile, logWeight, todayIn, history } from './store.js';
+import { HttpError, newId, b64url } from './auth.js';
+import { getProfile, todayIn, history } from './store.js';
 import { addDays, daysBetween } from './calc.js';
 import { home, workoutHistory } from './workouts.js';
 
@@ -40,36 +40,7 @@ export async function saveReview(db, uid, input) {
   return latestReview(db, uid);
 }
 
-/* ---------- Apple Health sync ---------- */
-// An iPhone Shortcut posts the day's numbers here with a personal key. Only a hash of the key is stored.
-
-export async function newSyncKey(db, uid) {
-  const key = `afo_${randomToken(24)}`;
-  await db.prepare(`UPDATE profiles SET sync_key_hash = ? WHERE user_id = ?`).bind(await sha256(key), uid).run();
-  return { key };
-}
-
-const number = (v) => { const n = Number(String(v ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
-
-export async function healthIngest(db, request) {
-  const match = (request.headers.get('Authorization') || '').match(/^Bearer\s+(afo_[A-Za-z0-9_-]+)$/);
-  const row = match && (await db.prepare(`SELECT user_id FROM profiles WHERE sync_key_hash = ?`).bind(await sha256(match[1])).first());
-  if (!row) throw new HttpError(401, 'Unknown sync key. Create a new one in the app and update the Shortcut.');
-  const uid = row.user_id;
-  const body = await request.json().catch(() => { throw new HttpError(400, 'Send JSON.'); });
-  const profile = await getProfile(db, uid);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : todayIn(profile.timezone);
-  const active = number(body.active_kcal), steps = number(body.steps), wk = number(body.workout_kcal), wm = number(body.workout_minutes);
-  let weight = number(body.weight_kg);
-  if (!weight && number(body.weight_lb)) weight = number(body.weight_lb) / 2.20462;
-  await db.prepare(`INSERT INTO health_days (user_id, date, active_kcal, steps, workout_kcal, workout_minutes) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, date) DO UPDATE SET active_kcal = COALESCE(excluded.active_kcal, active_kcal), steps = COALESCE(excluded.steps, steps), workout_kcal = COALESCE(excluded.workout_kcal, workout_kcal), workout_minutes = COALESCE(excluded.workout_minutes, workout_minutes)`)
-    .bind(uid, date, active && Math.round(active), steps && Math.round(steps), wk && Math.round(wk), wm && Math.round(wm)).run();
-  if (weight && weight >= 25 && weight <= 400) await logWeight(db, uid, { date, kg: weight }, 'health');
-  // Calories burned in training go onto that day's finished workout.
-  if (wk) await db.prepare(`UPDATE workouts SET kcal = ? WHERE user_id = ? AND date = ? AND status = 'done'`).bind(Math.round(wk), uid, date).run();
-  return { ok: true, date, saved: { active_kcal: !!active, steps: !!steps, workout_kcal: !!wk, weight: !!weight } };
-}
+/* ---------- Apple Health days ---------- */
 
 export async function healthDays(db, uid, days = 14) {
   const profile = await getProfile(db, uid);
@@ -112,12 +83,14 @@ export async function vapidHeader(db, endpoint, contact) {
   return `vapid t=${unsigned}.${sig}, k=${keys.public}`;
 }
 
+// The VAPID contact is the operator's, never the user's: push services only need someone to reach about abuse.
+export const PUSH_CONTACT = 'manlikewe@gmail.com';
+
 async function push(db, uid, send = fetch) {
-  const user = await db.prepare(`SELECT email FROM users WHERE id = ?`).bind(uid).first();
   const subs = (await db.prepare(`SELECT endpoint FROM push_subs WHERE user_id = ?`).bind(uid).all()).results;
   let sent = 0;
   for (const { endpoint } of subs) {
-    const res = await send(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', 'Content-Length': '0', Authorization: await vapidHeader(db, endpoint, user.email) } }).catch(() => null);
+    const res = await send(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', 'Content-Length': '0', Authorization: await vapidHeader(db, endpoint, PUSH_CONTACT) } }).catch(() => null);
     if (res && (res.status === 404 || res.status === 410)) await db.prepare(`DELETE FROM push_subs WHERE endpoint = ?`).bind(endpoint).run();
     else if (res && res.ok) sent += 1;
   }

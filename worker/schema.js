@@ -60,6 +60,29 @@ export const MIGRATIONS = [
   [
     `ALTER TABLE profiles ADD COLUMN stop_cleared_at TEXT`,
   ],
+  [
+    `CREATE TABLE user_prices (user_id TEXT NOT NULL, chain TEXT NOT NULL, item TEXT NOT NULL, unit TEXT, price REAL NOT NULL, as_of TEXT NOT NULL, PRIMARY KEY (user_id, chain, item))`,
+    `INSERT INTO user_prices (user_id, chain, item, unit, price, as_of) SELECT (SELECT id FROM users ORDER BY created_at LIMIT 1), chain, item, unit, price, as_of FROM prices WHERE EXISTS (SELECT 1 FROM users)`,
+    `DROP TABLE prices`,
+  ],
+  [
+    `UPDATE profiles SET sync_key_hash = NULL`,
+  ],
+  [
+    `CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER)`,
+    `ALTER TABLE users ADD COLUMN pass_changed_at INTEGER NOT NULL DEFAULT 0`,
+  ],
+  [
+    `ALTER TABLE users ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0`,
+  ],
+  [
+    `CREATE TABLE apple_accounts (sub TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, refresh_token TEXT, created_at TEXT NOT NULL)`,
+    `CREATE TABLE apple_states (state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, return_to TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  ],
+  [
+    // A photo uploaded while Claude is not connected is the user's to keep: Claude never reviews or deletes it.
+    `ALTER TABLE photos ADD COLUMN keep INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 let ready = null;

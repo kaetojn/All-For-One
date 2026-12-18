@@ -8,11 +8,13 @@
 //   5. Reminders, on a 15-minute timer.
 //
 // Bindings (wrangler.toml): DB is the D1 database, ASSETS is the public/ folder, PHOTOS is the R2 bucket.
-// Secret: ANTHROPIC_API_KEY turns on instant photo estimates. Without it photos wait for Claude's review.
+// The server never calls an AI itself: photo estimates come from Claude's connector or from the user's browser.
 
 import { ensureSchema } from './schema.js';
-import { HttpError, signUp, checkPassword, sessionCookie, clearCookie, sessionUser, userCount } from './auth.js';
+import { HttpError, signUp, checkPassword, requestReset, resetPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
 import * as oauth from './oauth.js';
+import * as apple from './apple.js';
+import { deleteAccount } from './account.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
 import * as workouts from './workouts.js';
@@ -23,11 +25,50 @@ import * as bodyShape from './body.js';
 
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+const redirect = (location, headers = {}) => new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', ...headers } });
+
+// Sign in with Apple. The callback is a cross-site form POST from Apple, so it sits outside api() and its
+// Origin check. Two things tie it to a sign-in this browser started: the single-use state, and a cookie
+// holding that state (SameSite=None, because Apple's POST is cross-site), so someone can't post their own
+// state and code from your browser and sign you into their account.
+const APPLE_STATE_COOKIE = 'afo_apple_state';
+const appleStateCookie = (value, maxAge) => `${APPLE_STATE_COOKIE}=${value}; Path=/auth/apple; HttpOnly; Secure; SameSite=None; Max-Age=${maxAge}`;
+
+async function appleAuth(db, request, url, env) {
+  if (url.pathname === '/auth/apple' && request.method === 'GET') {
+    try {
+      if (!apple.appleEnabled(env)) throw new Error('apple: not set up');
+      const location = await apple.startUrl(db, env, url.origin, url.searchParams.get('return_to'));
+      return redirect(location, { 'Set-Cookie': appleStateCookie(new URL(location).searchParams.get('state'), 600) });
+    } catch (e) {
+      console.error('apple sign-in failed:', e && e.message);
+      return redirect('/?auth_error=apple');
+    }
+  }
+  if (url.pathname === '/auth/apple/callback' && request.method === 'POST') {
+    const headers = new Headers({ Location: '/', 'Cache-Control': 'no-store' });
+    headers.append('Set-Cookie', appleStateCookie('', 0));
+    try {
+      if (!apple.appleEnabled(env)) throw new Error('apple: not set up');
+      const form = new URLSearchParams(await request.text());
+      const cookie = (request.headers.get('Cookie') || '').match(new RegExp(`(?:^|;\\s*)${APPLE_STATE_COOKIE}=([^;]+)`));
+      // Checked before the state is claimed, so a forged post can't use up someone else's sign-in.
+      if (!cookie || cookie[1] !== form.get('state')) throw new Error('apple: state not from this browser');
+      const { user, returnTo } = await apple.callback(db, env, form, url.origin, env.APPLE_FETCH || fetch);
+      headers.set('Location', returnTo);
+      headers.append('Set-Cookie', await sessionCookie(db, user.id));
+    } catch (e) {
+      const taken = e instanceof HttpError && e.message === 'apple_email_taken';
+      if (!taken) console.error('apple sign-in failed:', e && e.message);
+      headers.set('Location', `/?auth_error=${taken ? 'apple_email_taken' : 'apple'}`);
+    }
+    return new Response(null, { status: 302, headers });
+  }
+  return json({ error: 'Not found.' }, 404);
+}
 
 async function api(db, request, path, env) {
   const method = request.method;
-  // The iPhone Shortcut signs in with its own key, not a cookie.
-  if (path === '/api/health/ingest' && method === 'POST') return json(await coach.healthIngest(db, request));
   // The cookie is SameSite=Lax, which already keeps other sites from sending it on writes.
   // Checking Origin as well covers browsers that don't enforce that.
   if (method !== 'GET') {
@@ -45,18 +86,32 @@ async function api(db, request, path, env) {
     const user = await checkPassword(db, body.email, body.password);
     return json({ user }, 200, { 'Set-Cookie': await sessionCookie(db, user.id) });
   }
+  if (path === '/api/password/forgot' && method === 'POST') {
+    await requestReset(db, env, body.email, new URL(request.url).origin);
+    return json({ ok: true });
+  }
+  if (path === '/api/password/reset' && method === 'POST') {
+    const user = await resetPassword(db, body.token, body.password);
+    return json({ user }, 200, { 'Set-Cookie': await sessionCookie(db, user.id) });
+  }
   if (path === '/api/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });
 
   const user = await sessionUser(db, request);
   if (path === '/api/state' && method === 'GET') {
-    if (!user) return json({ signed_in: false, can_sign_up: (await userCount(db)) === 0 });
+    if (!user) return json({ signed_in: false, apple: apple.appleEnabled(env) });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_ai: !!env.ANTHROPIC_API_KEY, photo_storage: !!env.PHOTOS });
+    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env) });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;
 
+  if (path === '/api/claude/disconnect' && method === 'POST') { await oauth.disconnect(db, uid); return json({ claude: { connected: false } }); }
+  if (path === '/api/account/delete' && method === 'POST') {
+    if (body.confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm.');
+    await deleteAccount(db, env, uid, env.APPLE_FETCH || fetch);
+    return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });
+  }
   if (path === '/api/profile' && method === 'PUT') return json(await store.updateProfile(db, uid, body));
   if (path === '/api/goal' && method === 'PUT') return json(await store.setGoal(db, uid, body));
   if (path === '/api/weight' && method === 'POST') return json(await store.logWeight(db, uid, body));
@@ -67,7 +122,6 @@ async function api(db, request, path, env) {
   if (path === '/api/target' && method === 'POST') return json(await store.setTarget(db, uid, body, 'you'));
   if (path === '/api/target/revert' && method === 'POST') return json({ target: await store.revertTarget(db, uid) });
   if (path === '/api/targets' && method === 'GET') return json(await store.targetHistory(db, uid));
-  if (path === '/api/sync-key' && method === 'POST') return json(await coach.newSyncKey(db, uid));
   if (path === '/api/health' && method === 'GET') return json(await coach.healthDays(db, uid));
   if (path === '/api/push/key' && method === 'GET') return json(await coach.pushKey(db));
   if (path === '/api/push/subscribe' && method === 'POST') return json(await coach.subscribe(db, uid, body));
@@ -76,6 +130,7 @@ async function api(db, request, path, env) {
   if (path === '/api/food/bought' && method === 'POST') return json(await meals.toggleBought(db, uid, body.index));
   if (path === '/api/food/refresh' && method === 'POST') return json(await meals.requestRefresh(db, uid));
   if (path === '/api/photos' && method === 'POST') return json(await photos.upload(db, env, uid, request), 201);
+  if (path === '/api/photos/estimate' && method === 'POST') return json(await photos.saveAppEstimate(db, uid, body), 201);
   if (path === '/api/photos' && method === 'GET') return json(await photos.listPhotos(db, uid, new URL(request.url).searchParams.get('kind')));
   if (path.startsWith('/api/photo/') && method === 'GET') return photos.servePhoto(db, env, uid, path.slice(11));
   if (path.startsWith('/api/photo/') && method === 'DELETE') { await photos.deletePhoto(db, env, uid, path.slice(11)); return json({ ok: true }); }
@@ -96,14 +151,24 @@ async function api(db, request, path, env) {
   throw new HttpError(404, 'Not found.');
 }
 
+// Pages may only run their own scripts and talk to this site and Anthropic (for the user's own API key).
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://appleid.apple.com";
+function withPageHeaders(res) {
+  if (!(res.headers.get('Content-Type') || '').toLowerCase().startsWith('text/html')) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('Content-Security-Policy', PAGE_CSP);
+  out.headers.set('Referrer-Policy', 'no-referrer');
+  return out;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     // Sign-in for Claude lives at /authorize, /token and /register. The /oauth/... spellings are kept as aliases.
     const signin = ['/authorize', '/token', '/register'].includes(path) ? path : path.startsWith('/oauth/') ? path.slice(6) : null;
-    const dynamic = path.startsWith('/api/') || signin || path.startsWith('/.well-known/') || path === '/mcp';
-    if (!dynamic) return env.ASSETS.fetch(request);
+    const dynamic = path.startsWith('/api/') || signin || path.startsWith('/.well-known/') || path === '/mcp' || path.startsWith('/auth/');
+    if (!dynamic) return withPageHeaders(await env.ASSETS.fetch(request));
     try {
       await ensureSchema(env.DB);
       // Record every request Claude makes while connecting (method and path only), so a stalled sign-in can be traced.
@@ -115,10 +180,11 @@ export default {
         return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } });
       }
       if (signin === '/register' && request.method === 'POST') return await oauth.register(env.DB, request);
-      if (signin === '/authorize' && (request.method === 'GET' || request.method === 'POST')) return await oauth.authorize(env.DB, request);
+      if (signin === '/authorize' && (request.method === 'GET' || request.method === 'POST')) return await oauth.authorize(env.DB, request, env);
       // Some clients check that the sign-in page exists before opening it.
       if (signin === '/authorize' && request.method === 'HEAD') return new Response(null, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       if (signin === '/token' && request.method === 'POST') return await oauth.token(env.DB, request);
+      if (path.startsWith('/auth/')) return await appleAuth(env.DB, request, url, env);
       if (path.startsWith('/api/')) return await api(env.DB, request, path, env);
       return json({ error: 'Not found.' }, 404);
     } catch (e) {

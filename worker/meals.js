@@ -58,7 +58,7 @@ export async function toggleBought(db, uid, index) {
   return getMealPlan(db, uid);
 }
 
-// The price list is shared reference data: staple foods per chain, each with the date it was checked.
+// Each user keeps their own price list: staple foods per chain, each with the date it was checked.
 export async function setPrices(db, uid, input) {
   const rows = (Array.isArray(input.prices) ? input.prices : []).slice(0, 400);
   if (!rows.length) throw new HttpError(400, 'Send at least one price.');
@@ -68,16 +68,16 @@ export async function setPrices(db, uid, input) {
   for (const r of rows) {
     const price = amount(r.price, 1000);
     if (!CHAINS.includes(r.chain) || !text(r.item, 80) || price === null) throw new HttpError(400, `Each price needs a chain (${CHAINS.join(', ')}), an item and a price.`);
-    statements.push(db.prepare(`INSERT INTO prices (chain, item, unit, price, as_of) VALUES (?, ?, ?, ?, ?) ON CONFLICT (chain, item) DO UPDATE SET unit = excluded.unit, price = excluded.price, as_of = excluded.as_of`)
-      .bind(r.chain, text(r.item, 80).toLowerCase(), text(r.unit, 30) || null, price, today));
+    statements.push(db.prepare(`INSERT INTO user_prices (user_id, chain, item, unit, price, as_of) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, chain, item) DO UPDATE SET unit = excluded.unit, price = excluded.price, as_of = excluded.as_of`)
+      .bind(uid, r.chain, text(r.item, 80).toLowerCase(), text(r.unit, 30) || null, price, today));
   }
   statements.push(db.prepare(`DELETE FROM price_refresh WHERE user_id = ?`).bind(uid));
   await db.batch(statements);
   return { saved: rows.length, as_of: today };
 }
 
-export async function getPrices(db, chain) {
-  const q = chain ? db.prepare(`SELECT chain, item, unit, price, as_of FROM prices WHERE chain = ? ORDER BY item`).bind(chain) : db.prepare(`SELECT chain, item, unit, price, as_of FROM prices ORDER BY chain, item`);
+export async function getPrices(db, uid, chain) {
+  const q = chain ? db.prepare(`SELECT chain, item, unit, price, as_of FROM user_prices WHERE user_id = ? AND chain = ? ORDER BY item`).bind(uid, chain) : db.prepare(`SELECT chain, item, unit, price, as_of FROM user_prices WHERE user_id = ? ORDER BY chain, item`).bind(uid);
   return (await q.all()).results;
 }
 
@@ -90,7 +90,7 @@ export async function foodState(db, uid) {
   const profile = await getProfile(db, uid);
   const [plan, stats, refresh] = await Promise.all([
     getMealPlan(db, uid),
-    db.prepare(`SELECT COUNT(*) AS items, MIN(as_of) AS oldest, MAX(as_of) AS newest FROM prices WHERE chain = ?`).bind(profile.store || '').first(),
+    db.prepare(`SELECT COUNT(*) AS items, MIN(as_of) AS oldest, MAX(as_of) AS newest FROM user_prices WHERE user_id = ? AND chain = ?`).bind(uid, profile.store || '').first(),
     db.prepare(`SELECT requested_at FROM price_refresh WHERE user_id = ?`).bind(uid).first(),
   ]);
   return { plan, prices: { store: profile.store, ...stats, refresh_requested: !!refresh } };

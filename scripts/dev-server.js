@@ -16,6 +16,7 @@ const env = {
     put: async (k, v, o) => files.set(k, { v, o }),
     get: async (k) => (files.has(k) ? { body: files.get(k).v, httpMetadata: files.get(k).o.httpMetadata, arrayBuffer: async () => files.get(k).v } : null),
     delete: async (k) => files.delete(k),
+    list: async ({ prefix = '' } = {}) => ({ objects: [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
   },
   ASSETS: {
     async fetch(request) {

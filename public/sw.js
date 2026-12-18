@@ -1,7 +1,7 @@
 // Service worker: keeps the app shell opening without signal, and shows reminders.
 // The API is never cached: data always comes from the server, and a failed save says so.
-const SHELL = 'shell-v3';
-const FILES = ['/', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest'];
+const SHELL = 'shell-v5';
+const FILES = ['/', '/styles.css', '/app.js', '/estimate.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

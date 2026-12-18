@@ -1,4 +1,5 @@
 import { drawSketch } from '/sketch.js';
+import { keyStore, estimatePhoto } from '/estimate.js';
 import { pickFigure, figureLabel, figureStrip, mountFigure } from '/figures.js';
 // All For One web app. No build step and no dependencies: this file is served as written.
 // The server stores metric values; this file converts for display when the profile says imperial.
@@ -15,9 +16,9 @@ const $toast = document.getElementById('toast');
 const $sheet = document.getElementById('sheet');
 const $busy = document.getElementById('busy');
 const state = {
-  data: null, tab: 'today', view: 'tabs', sub: null, subFrom: null, history: null, targets: null, plan: null, authError: '',
+  data: null, tab: 'today', view: 'tabs', sub: null, subFrom: null, history: null, targets: null, plan: null, authError: '', authMode: 'login', forgotSent: false, resetToken: null,
   session: null, setPos: null, editWeight: null, result: null, finish: { effort: null, feeling: null, symptoms: [], hurt: false },
-  body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false, syncKey: null,
+  body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false,
   intro: { step: 0, units: 'metric', equipment: [] }, sheet: null, stamped: null, figView: 'front', reviewOpen: false, saved: null,
 };
 
@@ -141,6 +142,9 @@ function armed(el, prompt) {
 async function load() {
   state.data = await api('GET', '/api/state');
   const d = state.data;
+  // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
+  if (!d.signed_in && state.wasSignedIn) keyStore.set(null);
+  state.wasSignedIn = !!d.signed_in;
   if (d.signed_in) {
     if (!d.profile.onboarded_at) state.view = 'intro';
     else if (state.view === 'intro') state.view = 'tabs';
@@ -176,10 +180,14 @@ const loaded = (x) => x.equipment && !/body ?only|none|bodyweight/i.test(x.equip
 const dose = (x) => `${x.sets} × ${x.reps}${x.weight_kg ? ` · ${wOut(x.weight_kg)} ${wUnit()}` : loaded(x) ? ' · set a weight' : ''}`;
 const dots = (done, total, label) => `<div class="dots" role="img" aria-label="${label || `${done} of ${total} done`}">${Array.from({ length: Math.max(total, 1) }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div>`;
 const rowlink = (attrs, label, val, sub, extra = '') => `<button class="rowlink" ${attrs}><span>${label}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="val">${val ?? ''}</span>${extra}<i class="chev" aria-hidden="true"></i></button>`;
-const coachNote = (text, title = 'From your coach') => `<div class="pencil"><b>${title}</b><span>${esc(text)}</span></div>`;
+// What AI is available: the Claude connector (Claude-made content) and/or a browser key (instant extras).
+const ai = () => ({ connector: !!(state.data && state.data.claude && state.data.claude.connected), key: !!keyStore.get() });
+const anyAI = () => { const a = ai(); return a.connector || a.key; };
+const coachNote = (text, title = 'From your coach') => !ai().connector ? '' : `<div class="pencil"><b>${title}</b><span>${esc(text)}</span></div>`;
 
 // Coach changes stay marked until they have been seen (cleared when their screen is opened).
 const news = () => {
+  if (!ai().connector) return { food: null };
   const d = state.data;
   const t = d.target && d.target.set_by === 'claude' ? `t:${d.target.calories}:${d.target.reason || ''}` : null;
   return { food: t && store.get('seen:food') !== t ? t : null };
@@ -188,15 +196,38 @@ const news = () => {
 /* ---------- sign-in and first run ---------- */
 
 function authScreen() {
-  const claim = state.data.can_sign_up;
-  return `<div class="auth-page"><main class="auth-card fade">
-    <div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${claim ? 'Create your account to claim this app. Sign-up closes after that.' : 'Welcome back.'}</p></div>
-    ${state.authError ? `<p class="error" role="alert">${esc(state.authError)}</p>` : ''}
-    <form id="auth" data-mode="${claim ? 'signup' : 'login'}">
-      <label>Email<input name="email" type="email" autocomplete="username" required></label>
-      <label>Password${claim ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${claim ? 'new-password' : 'current-password'}" minlength="${claim ? 10 : 1}" required></label>
-      <button class="go">${claim ? 'Create account' : 'Sign in'}</button>
-    </form>
+  const mode = state.authMode;
+  const err = state.authError ? `<p class="error" role="alert">${esc(state.authError)}</p>` : '';
+  const swap = (to, label) => `<button type="button" class="link" data-action="auth-mode" data-value="${to}">${label}</button>`;
+  let inner;
+  if (mode === 'forgot') {
+    inner = `<div class="stack" style="gap:6px"><h1>Reset your password</h1><p class="muted">Enter your email and we'll send a link.</p></div>
+      ${state.forgotSent ? '<p role="status">If an account uses that email, a reset link is on its way. It lasts an hour.</p>' : `${err}<form id="auth" data-mode="forgot">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <button class="go">Send reset link</button>
+      </form>`}
+      ${swap('login', 'Back to sign in')}`;
+  } else if (mode === 'reset') {
+    inner = `<div class="stack" style="gap:6px"><h1>Choose a new password</h1><p class="muted">10 characters or more. You'll be signed in after.</p></div>
+      ${err}<form id="auth" data-mode="reset">
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+        <button class="go">Set password</button>
+      </form>
+      ${swap('forgot', 'Send me a new link')}`;
+  } else {
+    const signup = mode === 'signup';
+    inner = `<div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${signup ? 'Create your account. It is free.' : 'Welcome back.'}</p></div>
+      ${state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
+      ${err}<form id="auth" data-mode="${signup ? 'signup' : 'login'}">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <label>Password${signup ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 10 : 1}" required></label>
+        <button class="go">${signup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${signup ? '' : swap('forgot', 'Forgot your password?')}
+      ${swap(signup ? 'login' : 'signup', signup ? 'I already have an account' : 'Create an account')}`;
+  }
+  return `<div class="auth-page"><main class="auth-card fade">${inner}
+    <p class="muted small"><a href="/privacy.html">Privacy</a></p>
   </main></div>`;
 }
 
@@ -322,7 +353,7 @@ function todayScreen() {
     ${stampCard(d)}
     ${anchor(d)}
     ${logRows(d)}
-    ${review ? `<section class="section" aria-labelledby="rev-h"><header><h2 id="rev-h">Coach review</h2><span class="muted">${niceDate(review.period_end)}</span></header>
+    ${review && ai().connector ? `<section class="section" aria-labelledby="rev-h"><header><h2 id="rev-h">Coach review</h2><span class="muted">${niceDate(review.period_end)}</span></header>
       <div class="pencil ${state.reviewOpen ? 'open' : 'clip'}"><p>${esc(review.summary)}</p><span class="by">Next review in ${review.days_until ?? d.review.days_until} days</span></div>
       <button class="link" data-action="review-toggle" aria-expanded="${state.reviewOpen}">${state.reviewOpen ? 'Show less' : 'Read the whole review'}</button></section>` : ''}`;
 }
@@ -558,7 +589,7 @@ function figureSection(view) {
 }
 
 const goalSliders = (b) => `<details class="fold rows" data-keep="shape" ${state.open === 'shape' ? 'open' : ''}><summary class="rowlink"><span>Adjust the goal shape</span><span class="val">${Object.keys(b.overrides).length ? `${Object.keys(b.overrides).length} adjusted` : 'Projected'}</span><i class="chev" aria-hidden="true"></i></summary>
-  <div class="inside"><p class="muted small">Projected from your target and the areas you chose. Fine-tune any part (${lUnit()}). Your coach sees these.</p>
+  <div class="inside"><p class="muted small">Projected from your target and the areas you chose. Fine-tune any part (${lUnit()}).${ai().connector ? ' Your coach sees these.' : ''}</p>
   ${SITES.map((s) => `<label>${cap(s)}: <span data-out="${s}">${lOut(b.goal[s])}</span><input type="range" data-action="shape" data-site="${s}" min="${Math.round(b.current[s] * 0.65)}" max="${Math.round(b.current[s] * 1.2)}" step="0.5" value="${b.goal[s]}"></label>`).join('')}
   ${Object.keys(b.overrides).length ? '<button class="link" data-action="shape-reset">Back to the projection</button>' : ''}</div></details>`;
 
@@ -633,19 +664,39 @@ async function shrink(file, max = 1280) {
   return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
 }
 
+// What the body-photo prompt is told about the person: sex, height, latest weight and the pose.
+function bodyContext(pose) {
+  const d = state.data || {};
+  const p = d.profile || {};
+  const w = d.latest && d.latest.weight;
+  return [p.sex, p.height_cm && `${p.height_cm} cm`, w && w.kg && `${w.kg} kg`, `${pose} view`].filter(Boolean).join(', ');
+}
+
 async function uploadPhoto(input) {
   const file = input.files[0];
   if (!file) return;
-  toast('Uploading…');
+  const kind = input.dataset.kind;
+  const key = keyStore.get();
+  toast(key ? 'Reading your photo…' : 'Uploading…');
   const blob = await shrink(file);
+  if (key) {
+    // The photo goes only to Anthropic; the server is sent the numbers and nothing else.
+    const pose = input.dataset.pose;
+    const estimate = await estimatePhoto(key, kind, blob, kind === 'body' ? bodyContext(pose) : '');
+    const saved = await api('POST', '/api/photos/estimate', { kind, pose: kind === 'body' ? pose : undefined, estimate });
+    if (kind === 'meal') state.mealResult = saved;
+    await load();
+    toast('Read straight away. Only the result is saved.');
+    return;
+  }
   let res;
-  try { res = await wait(fetch(`/api/photos?kind=${input.dataset.kind}${input.dataset.pose ? `&pose=${input.dataset.pose}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })); }
+  try { res = await wait(fetch(`/api/photos?kind=${kind}${input.dataset.pose ? `&pose=${input.dataset.pose}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })); }
   catch { throw new Error('No connection, so the photo was not uploaded. Try again when you have signal.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
-  if (input.dataset.kind === 'meal') state.mealResult = data;
+  if (kind === 'meal') state.mealResult = data;
   await load();
-  toast(data.estimate ? 'Read and deleted. Result saved.' : 'Saved privately until your coach reads it, then deleted.');
+  toast(data.estimate ? 'Read and deleted. Result saved.' : data.kept ? 'Saved privately.' : 'Saved privately until your coach reads it, then deleted.');
 }
 
 const estimateLine = (p) => {
@@ -655,15 +706,23 @@ const estimateLine = (p) => {
   return p.kind === 'body' ? `About ${e.body_fat_low}–${e.body_fat_high}% body fat` : `${e.name} · about ${e.kcal} kcal`;
 };
 
+const gallery = (list) => {
+  const shown = list.filter((p) => p.url);
+  return shown.length ? `<div class="gallery">${shown.map((p) => `<figure><img src="${esc(p.url)}" alt="${cap(p.pose || 'Progress')} photo from ${niceDate(p.date)}" loading="lazy"><figcaption class="muted small"><span>${niceDate(p.date)} · ${esc(p.pose || '')}</span><button class="link fit" data-action="del-photo" data-photo data-id="${esc(p.id)}" aria-label="Remove the ${esc(p.pose || '')} photo from ${niceDate(p.date)}">Remove</button></figcaption></figure>`).join('')}</div>` : '';
+};
+
 function photosCard() {
   const d = state.data;
   if (!d.photo_storage) return '';
   const list = state.photos || [];
+  // Photos saved before Claude was connected are kept as pictures; Claude never reviews them.
+  const reviewed = list.filter((p) => !p.kept);
   return `<details class="fold rows" data-keep="photos" ${state.open === 'photos' ? 'open' : ''}><summary class="rowlink"><span>Photo check-ins</span><span class="val">${list.length || 'None yet'}</span><i class="chev" aria-hidden="true"></i></summary>
     <div class="inside">
-      <p class="muted small">Same spot, same light, same pose each time. Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${d.photo_ai ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}</p>
+      <p class="muted small">Same spot, same light, same pose each time. ${anyAI() ? `Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${ai().key ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}${list.some((p) => p.kept) ? ' Photos saved before that stay here as pictures until you remove them.' : ''}` : 'Saved privately so you can compare over time.'}</p>
       <div class="row">${['front', 'side', 'back'].map((pose) => `<label class="file">${cap(pose)}<input type="file" accept="image/*" data-upload data-kind="body" data-pose="${pose}" aria-label="Add a ${pose} photo"></label>`).join('')}</div>
-      ${list.length ? `<div class="list">${list.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
+      ${gallery(anyAI() ? list.filter((p) => p.kept) : list)}
+      ${anyAI() && reviewed.length ? `<div class="list">${reviewed.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
     </div></details>`;
 }
 
@@ -682,8 +741,8 @@ function foodScreen() {
   const mr = state.mealResult;
   const t = d.target;
   const fresh = news().food;
-  const setupRow = `<div class="rows">${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set', p.store ? `${p.weekly_budget ? `${money(p.weekly_budget)} a week · ` : ''}${p.household} ${p.household === 1 ? 'person' : 'people'}${p.diet.length ? ` · ${p.diet.length} dietary needs` : ''}` : 'Store, budget and dietary needs')}</div>`;
-  const calories = `<section class="section" aria-labelledby="cal-h"><header><h2 id="cal-h">Calories</h2>${t ? `<span class="muted">set by ${t.set_by === 'claude' ? 'your coach' : 'you'}</span>` : ''}</header>
+  const setupRow = !ai().connector ? '' : `<div class="rows">${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set', p.store ? `${p.weekly_budget ? `${money(p.weekly_budget)} a week · ` : ''}${p.household} ${p.household === 1 ? 'person' : 'people'}${p.diet.length ? ` · ${p.diet.length} dietary needs` : ''}` : 'Store, budget and dietary needs')}</div>`;
+  const calories = `<section class="section" aria-labelledby="cal-h"><header><h2 id="cal-h">Calories</h2>${t && ai().connector ? `<span class="muted">set by ${t.set_by === 'claude' ? 'your coach' : 'you'}</span>` : ''}</header>
     ${t && t.set_by === 'claude' && t.reason ? coachNote(t.reason, fresh ? 'New from your coach' : 'Why this target') : ''}
     <div class="rows">${rowlink('data-action="sub" data-value="calories"', t ? `${t.calories} kcal a day` : 'No target yet', t ? 'Change' : 'Choose one', t && t.protein_g ? `${t.protein_g} g protein` : d.goal ? 'Pick from the suggestions' : 'Set a goal first, then choose a target', fresh ? '<i class="new" aria-label="New"></i>' : '')}</div></section>`;
   const meals = plan ? `<div class="rows">${plan.days.map((day, i) => `<details class="fold" data-keep="meal${i}" ${state.open === `meal${i}` ? 'open' : ''}><summary class="rowlink"><span>${esc(day.day)}</span><span class="val">${Math.round(day.meals.reduce((s, m) => s + (m.kcal || 0), 0))} kcal</span><i class="chev" aria-hidden="true"></i></summary>
@@ -696,21 +755,21 @@ function foodScreen() {
       <div class="rows"><div class="pad" style="padding-block:4px"><div class="list">${plan.shopping.map((s, i) => `<label><span class="row" style="gap:14px"><input type="checkbox" class="fit" data-action="bought" data-index="${i}" ${s.bought ? 'checked' : ''}><span class="${s.bought ? 'bought' : ''}">${esc(s.item)}${s.qty ? ` <span class="muted small">${esc(s.qty)}</span>` : ''}</span></span><span class="muted small">${money(s.est_price)}</span></label>`).join('')}</div></div></div>
       <p class="muted small">Prices are estimates.${spent ? ` ${money(spent)} ticked off so far.` : ''}</p></section>` : '';
   const pr = f.prices;
-  const prices = `<section class="section" aria-labelledby="price-h"><header><h2 id="price-h">Store prices</h2></header>
+  const prices = !ai().connector ? '' : `<section class="section" aria-labelledby="price-h"><header><h2 id="price-h">Store prices</h2></header>
       <p class="small">${pr.store ? (pr.items ? `${pr.items} prices on file for ${esc(pr.store)}, last checked ${niceDate(pr.newest)}.` : `No prices on file for ${esc(pr.store)} yet.`) : 'Choose your store in Shopping setup first.'}</p>
       ${pr.refresh_requested ? '<p class="muted small">Refresh requested. Your coach will look up current prices at the next review, or sooner if you ask.</p>'
         : state.confirmRefresh ? '<p class="muted small">This asks Claude to search current flyers and prices for your store. It can take a while and uses your Claude plan.</p><div class="row"><button class="primary" data-action="refresh-go">Yes, look up live prices</button><button data-action="refresh-no">Cancel</button></div>'
         : pr.store ? '<button data-action="refresh-ask" style="justify-self:start">Refresh prices</button>' : ''}
     </section>`;
-  const snap = d.photo_storage ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
+  const snap = (d.photo_storage || ai().key) && anyAI() ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
       ${mr ? (mr.estimate && !mr.estimate.unclear ? `<div class="pencil"><b>${esc(mr.estimate.name)}</b><span>About ${mr.estimate.kcal} kcal, ${mr.estimate.protein_g} g protein. Confidence: ${esc(mr.estimate.confidence || 'low')}.</span></div><div class="row"><button class="primary" data-action="add-meal" data-kcal="${mr.estimate.kcal}" data-protein="${mr.estimate.protein_g}">Add to today</button><button data-action="clear-meal">Dismiss</button></div>` : `<p class="muted small">${mr.estimate ? 'That photo could not be read as a meal.' : 'Saved. Instant estimates need the API key; until then your coach reviews meal photos.'}</p>`) : '<p class="muted small">Take a photo and get a rough calorie estimate you can add to today.</p>'}
       <label class="file" style="justify-self:start">Take or choose a photo<input type="file" accept="image/*" capture="environment" data-upload data-kind="meal"></label></section>` : '';
   return `<h1 class="page-title" tabindex="-1">Food</h1>
     ${p.store ? '' : setupRow}
     ${calories}
     ${plan && plan.reason ? coachNote(plan.reason, 'About this week\'s meals') : ''}
-    <section class="section" aria-labelledby="meals-h"><header><h2 id="meals-h">This week's meals</h2></header>${meals}</section>
-    ${shopping}${snap}${prices}
+    ${ai().connector ? `<section class="section" aria-labelledby="meals-h"><header><h2 id="meals-h">This week's meals</h2></header>${meals}</section>` : ''}
+    ${ai().connector ? shopping : ''}${snap}${prices}
     ${p.store ? setupRow : ''}`;
 }
 
@@ -754,15 +813,16 @@ function youScreen() {
       ${rowlink('data-action="sub" data-value="build"', 'Build', BUILDS[p.build || 'muscular'])}
       ${rowlink('data-action="sub" data-value="notes"', 'Health notes', p.conditions.length ? `${p.conditions.length}` : 'None')}
     </div></section>
-    <section class="section"><header><h2>Coach and reminders</h2></header><div class="rows">
-      ${rowlink('data-action="sub" data-value="claude"', 'Connect Claude', '')}
-      ${rowlink('data-action="sub" data-value="review_cadence"', 'Coach review', CADENCE[p.review_cadence])}
+    <section class="section"><header><h2>${ai().connector ? 'Coach and reminders' : 'Reminders'}</h2></header><div class="rows">
+      ${rowlink('data-action="sub" data-value="claude"', 'Connect Claude', ai().connector ? 'Connected' : '')}
+      ${ai().connector ? rowlink('data-action="sub" data-value="review_cadence"', 'Coach review', CADENCE[p.review_cadence]) : ''}
       ${rowlink('data-action="sub" data-value="reminders"', 'Reminders', on ? p.nudge_times.join(' · ') : 'Off')}
-      ${rowlink('data-action="sub" data-value="health"', 'Apple Health', state.syncKey ? 'Key created' : 'Set up')}
-      ${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set')}
+      ${ai().connector ? rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set') : ''}
     </div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
+      <a class="rowlink" href="/privacy.html"><span>Privacy</span></a>
+      ${rowlink('data-action="sub" data-value="delete"', 'Delete account', '')}
     </div>
     <p class="group-note">Exercise photos are from the public-domain Free Exercise DB.</p></section>`;
 }
@@ -831,16 +891,36 @@ function subScreen() {
     }
     const hist = state.targets || [];
     const live = hist.find((x) => !x.reverted_at);
-    return `${head('Calorie target', d.target ? `In use: ${d.target.calories} kcal a day, set by ${d.target.set_by === 'claude' ? 'your coach' : 'you'}.` : 'Choose a daily target from your goal.')}
+    return `${head('Calorie target', d.target ? `In use: ${d.target.calories} kcal a day${ai().connector ? `, set by ${d.target.set_by === 'claude' ? 'your coach' : 'you'}` : ''}.` : 'Choose a daily target from your goal.')}
       ${body}
       ${d.projection ? `<p class="small">${projectionLine(d.projection, s.target_weight_kg)}</p>` : ''}
       ${hist.length ? `<section class="section"><header><h2>History</h2></header><div class="rows"><div class="pad" style="padding-block:4px"><div class="list">${hist.map((t) => `<div><span><b>${t.calories} kcal</b>${t.protein_g ? ` · ${t.protein_g} g protein` : ''}<br><span class="muted small">${niceDate(t.created_at.slice(0, 10))} · set by ${t.set_by === 'claude' ? 'your coach' : esc(t.set_by)}${t.reverted_at ? ' · undone' : ''}${t.reason ? `<br>${esc(t.reason)}` : ''}</span></span>${t === live ? '<button class="link fit" data-action="revert">Undo</button>' : ''}</div>`).join('')}</div></div></div></section>` : ''}`;
   }
+  if (name === 'delete') {
+    const ok = state.deleteText === 'DELETE';
+    return `${head('Delete account', 'Your account, your data and your photos are deleted for good, and Claude loses access. This cannot be undone.')}
+      <label>Type DELETE to confirm<input id="delete-confirm" autocomplete="off" autocapitalize="characters" value="${esc(state.deleteText || '')}"></label>
+      <button class="go" data-action="delete-account" ${ok ? '' : 'disabled'}>Delete my account</button>`;
+  }
   if (name === 'claude') {
     const url = `${location.origin}/mcp`;
+    if (ai().connector) return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
+      <p class="small"><b>Connected</b></p>
+      <button class="go" data-action="claude-disconnect" style="justify-self:start">Disconnect Claude</button>
+      <p class="muted small">Disconnecting hides coach notes, reviews and meal plans. Your target and workout plan stay as they are.</p>
+      <section class="section" aria-labelledby="key-h"><header><h2 id="key-h">Instant photo estimates</h2></header>
+        <p class="muted small">Your own Anthropic API key, stored only in this browser. Photos are read straight away on your account; nothing is stored.</p>
+        <form id="api-key" class="stack"><label>${keyStore.get() ? 'API key saved' : 'API key'}<input type="password" name="key" autocomplete="off" placeholder="${keyStore.get() ? 'Paste a new key to replace it' : 'sk-ant-…'}" required></label>
+          <div class="row"><button class="primary">Save key</button>${keyStore.get() ? '<button type="button" data-action="key-remove">Remove key</button>' : ''}</div></form>
+      </section>`;
     return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
-      <ol class="steps"><li>In Claude, add a custom connector with the address below.</li><li>When asked, sign in with your All For One email and password.</li><li>Ask Claude to review your week.</li></ol>
-      <code>${esc(url)}</code><button class="primary" data-action="copy" data-text="${esc(url)}" style="justify-self:start">Copy address</button>`;
+      <ol class="steps"><li>In Claude, add a custom connector with the address below.</li><li>When asked, sign in to All For One (Apple or email and password).</li><li>Ask Claude to review your week.</li></ol>
+      <code>${esc(url)}</code><button class="primary" data-action="copy" data-text="${esc(url)}" style="justify-self:start">Copy address</button>
+      <section class="section" aria-labelledby="key-h"><header><h2 id="key-h">Instant photo estimates</h2></header>
+        <p class="muted small">Your own Anthropic API key, stored only in this browser. Photos are read straight away on your account; nothing is stored.</p>
+        <form id="api-key" class="stack"><label>${keyStore.get() ? 'API key saved' : 'API key'}<input type="password" name="key" autocomplete="off" placeholder="${keyStore.get() ? 'Paste a new key to replace it' : 'sk-ant-…'}" required></label>
+          <div class="row"><button class="primary">Save key</button>${keyStore.get() ? '<button type="button" data-action="key-remove">Remove key</button>' : ''}</div></form>
+      </section>`;
   }
   if (name === 'reminders') {
     const on = p.nudge_times.length > 0;
@@ -849,20 +929,8 @@ function subScreen() {
         <button class="go">${on ? 'Update times' : 'Turn on reminders'}</button>${on ? '<button type="button" data-action="nudges-off">Turn reminders off</button>' : ''}</form>
       ${standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
   }
-  if (name === 'health') {
-    return `${head('Apple Health', 'An iPhone Shortcut sends your daily active calories, steps, workout calories and weight to the app.')}
-      ${state.syncKey ? `<p class="small"><b>Your sync key.</b> Copy it now; it is shown once.</p><code>${esc(state.syncKey)}</code><button data-action="copy" data-text="${esc(state.syncKey)}" style="justify-self:start">Copy key</button>` : '<button class="primary" data-action="sync-key" style="justify-self:start">Create a sync key</button><p class="muted small">Creating a new key stops the old one working.</p>'}
-      <ol class="steps">
-        <li>In the Shortcuts app, create a shortcut. Add Health actions to find today's Active Energy, Steps, Workouts and latest Weight, and total each one.</li>
-        <li>Add "Get Contents of URL" with the address below, method POST.</li>
-        <li>Add a header named Authorization with the value "Bearer " followed by your sync key.</li>
-        <li>Set the request body to JSON with any of: active_kcal, steps, workout_kcal, workout_minutes, weight_kg (or weight_lb).</li>
-        <li>Under Automation, run it every evening. The next morning, your weight shows on Today if it came through.</li>
-      </ol>
-      <code>${esc(location.origin)}/api/health/ingest</code><button data-action="copy" data-text="${esc(location.origin)}/api/health/ingest" style="justify-self:start">Copy address</button>`;
-  }
   if (name === 'notes') {
-    return `${head('Health notes', 'Conditions and injuries your coach should plan around. This is not medical advice, and nothing here is shared outside your account.')}
+    return `${head('Health notes', `Conditions and injuries ${ai().connector ? 'your coach should plan' : 'to plan'} around. This is not medical advice, and nothing here is shared outside your account.`)}
       ${p.conditions.length ? `<div class="rows">${p.conditions.map((c, i) => `<div class="rowline"><span>${esc(c)}</span><button class="quiet" data-action="del-condition" data-index="${i}" aria-label="Remove ${esc(c)}">${icon('close')}</button></div>`).join('')}</div>` : ''}
       <form id="condition" class="row"><label>Add one<input name="condition" placeholder="e.g. left knee injury" required maxlength="80"></label><button class="primary fit" style="align-self:end">Add</button></form>`;
   }
@@ -978,8 +1046,11 @@ document.addEventListener('submit', (e) => {
   const form = e.target;
   const v = values(form);
   if (form.id === 'auth') {
-    api('POST', form.dataset.mode === 'signup' ? '/api/signup' : '/api/login', v)
-      .then(() => { state.authError = ''; return load(); })
+    const mode = form.dataset.mode;
+    const call = mode === 'forgot' ? api('POST', '/api/password/forgot', v).then(() => { state.forgotSent = true; })
+      : mode === 'reset' ? api('POST', '/api/password/reset', { token: state.resetToken, password: v.password }).then(() => { state.resetToken = null; history.replaceState(null, '', location.pathname); state.authMode = 'login'; })
+      : api('POST', mode === 'signup' ? '/api/signup' : '/api/login', v).then(() => { state.authMode = 'login'; });
+    call.then(() => { state.authError = ''; return mode === 'forgot' ? render() : load(); })
       .catch((err) => { state.authError = err.message; render(); });
   } else if (form.id === 'intro') {
     const s = state.intro;
@@ -1001,8 +1072,12 @@ document.addEventListener('submit', (e) => {
     save(() => api('POST', '/api/target', { calories: Number(v.calories), protein_g: state.data.suggested.protein_g, reason: 'Set by hand' }), 'Target set.');
   } else if (form.id === 'nudges') {
     save(() => enableReminders([v.t1, v.t2]), 'Reminders are on.');
+  } else if (form.id === 'api-key') {
+    keyStore.set(String(v.key).trim());
+    toast('Key saved in this browser.');
+    render();
   } else if (form.id === 'condition') {
-    save(() => api('PUT', '/api/profile', { conditions: [...state.data.profile.conditions, v.condition] }), 'Noted. Your coach will plan around it.');
+    save(() => api('PUT', '/api/profile', { conditions: [...state.data.profile.conditions, v.condition] }), ai().connector ? 'Noted. Your coach will plan around it.' : 'Noted.');
   }
 });
 
@@ -1181,7 +1256,7 @@ async function act(el) {
   // Body, photos, food, reminders
   if (a === 'body-view') { state.bodyView = el.dataset.value; state.open = null; return render(); }
   if (a === 'shape-reset') { state.body = await api('PUT', '/api/body', { overrides: {} }); return render(); }
-  if (a === 'del-photo') return armed(el, 'Tap again to remove') && save(() => api('DELETE', `/api/photo/${el.dataset.id}`), 'Result removed.');
+  if (a === 'del-photo') return armed(el, 'Tap again to remove') && save(() => api('DELETE', `/api/photo/${el.dataset.id}`), 'photo' in el.dataset ? 'Photo removed.' : 'Result removed.');
   if (a === 'bought') { state.food.plan = await api('POST', '/api/food/bought', { index: Number(el.dataset.index) }); return render(); }
   if (a === 'refresh-ask') { state.confirmRefresh = true; return render(); }
   if (a === 'refresh-no') { state.confirmRefresh = false; return render(); }
@@ -1193,8 +1268,9 @@ async function act(el) {
     return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }), 'Added to today.');
   }
   if (a === 'clear-meal') { state.mealResult = null; return render(); }
+  if (a === 'key-remove') { keyStore.set(null); toast('Key removed from this browser.'); return render(); }
   if (a === 'nudges-off') return save(() => api('PUT', '/api/profile', { nudge_times: [] }), 'Reminders are off.');
-  if (a === 'sync-key') { state.syncKey = (await api('POST', '/api/sync-key', {})).key; return render(); }
+  if (a === 'claude-disconnect') { if (!armed(el, 'Tap again to disconnect')) return; await api('POST', '/api/claude/disconnect', {}); state.sub = null; toast('Claude disconnected.'); return load(); }
   if (a === 'del-condition') {
     const before = state.data.profile.conditions;
     await save(() => api('PUT', '/api/profile', { conditions: before.filter((_, i) => i !== Number(el.dataset.index)) }));
@@ -1202,6 +1278,14 @@ async function act(el) {
   }
 
   // You: pages and choices
+  if (a === 'auth-mode') { state.authMode = el.dataset.value; state.authError = ''; state.forgotSent = false; return render(); }
+  if (a === 'delete-account') {
+    if (!armed(el, 'Tap again to delete everything')) return;
+    try { await api('POST', '/api/account/delete', { confirm: 'DELETE' }); } catch (e) { return fail(e); }
+    keyStore.set(null);
+    state.view = 'tabs'; state.sub = null; state.authMode = 'login'; state.deleteText = '';
+    return load();
+  }
   if (a === 'sub') {
     const from = state.sub ? state.subFrom : state.tab;
     return move(() => { state.subFrom = from; state.sub = el.dataset.value; state.saved = null; render(); window.scrollTo(0, 0); load().catch(fail); }, 'push');
@@ -1232,7 +1316,7 @@ async function act(el) {
     return toast('Entry deleted.', () => api('POST', '/api/weight', { kg: Number(kg), date }));
   }
   if (a === 'copy') return navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied.'), () => toast('Copy failed. Select the text and copy it by hand.', null, true));
-  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; await api('POST', '/api/logout', {}); state.view = 'tabs'; state.sub = null; return load(); }
+  if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; await api('POST', '/api/logout', {}); keyStore.set(null); state.view = 'tabs'; state.sub = null; return load(); }
 }
 
 document.addEventListener('click', (e) => {
@@ -1261,6 +1345,22 @@ document.addEventListener('input', (e) => {
   state.bodyShown = 'goal';
 });
 
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'delete-confirm') return;
+  state.deleteText = e.target.value.trim();
+  const b = document.querySelector('[data-action="delete-account"]');
+  if (b) b.disabled = state.deleteText !== 'DELETE';
+});
+
+// Links in from email and from Apple land here with a query string.
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('reset')) { state.resetToken = q.get('reset'); state.authMode = 'reset'; }
+  const msg = { apple: "Apple sign-in didn't finish. Try again.", apple_email_taken: 'That email already has an account. Sign in with your password, then try Apple again.' }[q.get('auth_error')];
+  if (msg) state.authError = msg;
+  if (msg) history.replaceState(null, '', location.pathname);
+}
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-load().catch(() => { $app.innerHTML = '<div class="auth-page"><main class="auth-card"><h1>All For One</h1><p class="error">The app could not reach its server. Check your connection, then reload.</p><button class="go" onclick="location.reload()">Reload</button></main></div>'; });
+load().catch(() => { $app.innerHTML = '<div class="auth-page"><main class="auth-card"><h1>All For One</h1><p class="error">The app could not reach its server. Check your connection, then reload.</p><button class="go" id="reload">Reload</button></main></div>'; document.getElementById('reload').addEventListener('click', () => location.reload()); });
