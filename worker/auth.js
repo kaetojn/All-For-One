@@ -1,6 +1,8 @@
 // Accounts and sessions. Passwords are hashed with PBKDF2; sessions are signed tokens in a cookie.
 // The signing key is generated on first use and kept in the meta table, so there is no secret to set up.
 
+import { mailer } from './email.js';
+
 const enc = new TextEncoder();
 const COOKIE = 'afo_session';
 const SESSION_DAYS = 30;
@@ -45,10 +47,14 @@ async function sign(db, payload) {
 }
 
 // Anyone can sign up; an email can only be used once.
+function checkNewPassword(password) {
+  if (String(password || '').length < 10) throw new HttpError(400, 'Use a password of at least 10 characters.');
+}
+
 export async function signUp(db, email, password) {
   email = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
-  if (String(password || '').length < 10) throw new HttpError(400, 'Use a password of at least 10 characters.');
+  checkNewPassword(password);
   if (await db.prepare(`SELECT 1 FROM users WHERE email = ?`).bind(email).first()) throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
   const id = newId();
   const salt = randomToken(16);
@@ -70,7 +76,7 @@ export async function checkPassword(db, email, password) {
 }
 
 export async function sessionCookie(db, userId) {
-  const payload = b64url(enc.encode(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_DAYS * 86400000 })));
+  const payload = b64url(enc.encode(JSON.stringify({ uid: userId, iat: Date.now(), exp: Date.now() + SESSION_DAYS * 86400000 })));
   const token = `${payload}.${await sign(db, payload)}`;
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 }
@@ -85,7 +91,48 @@ export async function sessionUser(db, request) {
   let data;
   try { data = JSON.parse(new TextDecoder().decode(fromB64url(payload))); } catch { return null; }
   if (!data.uid || data.exp < Date.now()) return null;
-  return db.prepare(`SELECT id, email FROM users WHERE id = ?`).bind(data.uid).first();
+  const user = await db.prepare(`SELECT id, email, pass_changed_at FROM users WHERE id = ?`).bind(data.uid).first();
+  if (!user || (data.iat || 0) < user.pass_changed_at) return null;
+  return { id: user.id, email: user.email };
+}
+
+const RESET_HOUR = 3600000;
+const MAX_RESETS_PER_HOUR = 3;
+
+// Never reveals whether the email has an account. The database work is the same either way.
+export async function requestReset(db, env, email, origin) {
+  email = String(email || '').trim().toLowerCase();
+  const user = await db.prepare(`SELECT id, pass_hash FROM users WHERE email = ?`).bind(email).first();
+  const now = Date.now();
+  const recent = await db.prepare(`SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > ?`).bind(user ? user.id : '', now - RESET_HOUR).first();
+  const token = randomToken();
+  const tokenHash = await sha256(token);
+  const allowed = !!user && !!user.pass_hash && recent.n < MAX_RESETS_PER_HOUR;
+  // Unknown or ineligible: write a throwaway row-less statement so the work stays alike.
+  await (allowed
+    ? db.prepare(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`).bind(tokenHash, user.id, now, now + RESET_HOUR)
+    : db.prepare(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at, used_at) SELECT ?, '', ?, ?, ? WHERE 0`).bind(tokenHash, now, now, now)
+  ).run();
+  if (!allowed) return;
+  await mailer(env).send({
+    to: email,
+    subject: 'Reset your All For One password',
+    text: `Use this link to choose a new password:\n\n${origin}/?reset=${token}\n\nThe link lasts an hour. If you didn't ask for it, you can ignore this email.`,
+  });
+}
+
+export async function resetPassword(db, token, password) {
+  const expired = new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
+  const row = await db.prepare(`SELECT token_hash, user_id FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`).bind(await sha256(String(token || '')), Date.now()).first();
+  if (!row) throw expired;
+  checkNewPassword(password);
+  const salt = randomToken(16);
+  const now = Date.now();
+  await db.batch([
+    db.prepare(`UPDATE users SET pass_hash = ?, salt = ?, pass_changed_at = ? WHERE id = ?`).bind(await hashPassword(password, salt), salt, now, row.user_id),
+    db.prepare(`UPDATE password_resets SET used_at = ? WHERE token_hash = ?`).bind(now, row.token_hash),
+  ]);
+  return db.prepare(`SELECT id, email FROM users WHERE id = ?`).bind(row.user_id).first();
 }
 
 export class HttpError extends Error {

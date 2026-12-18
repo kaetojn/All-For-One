@@ -11,7 +11,7 @@
 // The server never calls an AI itself: photo estimates come from Claude's connector or from the user's browser.
 
 import { ensureSchema } from './schema.js';
-import { HttpError, signUp, checkPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
+import { HttpError, signUp, checkPassword, requestReset, resetPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
 import * as oauth from './oauth.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
@@ -41,6 +41,14 @@ async function api(db, request, path, env) {
   }
   if (path === '/api/login' && method === 'POST') {
     const user = await checkPassword(db, body.email, body.password);
+    return json({ user }, 200, { 'Set-Cookie': await sessionCookie(db, user.id) });
+  }
+  if (path === '/api/password/forgot' && method === 'POST') {
+    await requestReset(db, env, body.email, new URL(request.url).origin);
+    return json({ ok: true });
+  }
+  if (path === '/api/password/reset' && method === 'POST') {
+    const user = await resetPassword(db, body.token, body.password);
     return json({ user }, 200, { 'Set-Cookie': await sessionCookie(db, user.id) });
   }
   if (path === '/api/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });

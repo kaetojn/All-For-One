@@ -579,3 +579,44 @@ test('a warning sign stays on Today until it is acknowledged, and the stamp card
   await a.call('PUT', '/api/profile', { stop_cleared: true });
   assert.equal((await a.call('GET', '/api/state')).data.stop, null, 'acknowledging clears it');
 });
+
+test('password reset by email', async () => {
+  const a = app();
+  a.env.MAILER = { sent: [], async send(m) { this.sent.push(m); } };
+  const signup = await a.call('POST', '/api/signup', { email: 'me@example.com', password: 'correct horse battery' });
+  const oldCookie = signup.headers.get('Set-Cookie').split(';')[0];
+  a.signOut();
+
+  const unknown = await a.call('POST', '/api/password/forgot', { email: 'nobody@example.com' });
+  const known = await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
+  assert.equal(unknown.status, 200);
+  assert.equal(known.status, 200);
+  assert.deepEqual(unknown.data, known.data);
+  assert.equal(a.env.MAILER.sent.length, 1);
+  assert.equal(a.env.MAILER.sent[0].to, 'me@example.com');
+  const token = a.env.MAILER.sent[0].text.match(/\/\?reset=([\w-]+)/)[1];
+  assert.ok(a.env.MAILER.sent[0].text.includes(`${ORIGIN}/?reset=${token}`));
+
+  assert.equal((await a.call('POST', '/api/password/reset', { token, password: 'short' })).status, 400);
+  const reset = await a.call('POST', '/api/password/reset', { token, password: 'a brand new password' });
+  assert.equal(reset.status, 200);
+  assert.equal(reset.data.user.email, 'me@example.com');
+  a.signOut();
+  assert.equal((await a.call('GET', '/api/state', undefined, { Cookie: oldCookie })).data.signed_in, false);
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'correct horse battery' })).status, 401);
+  assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'a brand new password' })).status, 200);
+  assert.equal((await a.call('GET', '/api/state')).data.signed_in, true);
+
+  assert.equal((await a.call('POST', '/api/password/reset', { token, password: 'yet another password' })).status, 400);
+
+  await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
+  const second = a.env.MAILER.sent.at(-1).text.match(/\/\?reset=([\w-]+)/)[1];
+  const hash = createHash('sha256').update(second).digest('base64url');
+  await a.env.DB.prepare(`UPDATE password_resets SET expires_at = ? WHERE token_hash = ?`).bind(Date.now() - 1000, hash).run();
+  const expired = await a.call('POST', '/api/password/reset', { token: second, password: 'yet another password' });
+  assert.equal(expired.status, 400);
+  assert.equal(expired.data.error, 'This reset link has expired or was already used. Ask for a new one.');
+
+  for (let i = 0; i < 4; i++) await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
+  assert.equal(a.env.MAILER.sent.length, 3, 'no more than three emails in an hour');
+});
