@@ -1,6 +1,6 @@
 // Apple Health data posted by the iPhone app: daily numbers, weigh-ins and workouts recorded elsewhere.
 import { HttpError } from './auth.js';
-import { getProfile, logWeight, todayIn } from './store.js';
+import { getProfile, weightStatement, todayIn } from './store.js';
 
 const REFUSED = 'That Health data could not be saved. Update the app and try again.';
 const LIMITS = { days: 400, weights: 400, workouts: 1000, deleted_workouts: 1000 };
@@ -29,8 +29,10 @@ function count(value, max) {
   return Math.round(value);
 }
 
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
 function instant(value) {
-  const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+  const ms = typeof value === 'string' && ISO.test(value) ? Date.parse(value) : NaN;
   if (Number.isNaN(ms)) refuse();
   return ms;
 }
@@ -72,9 +74,9 @@ export async function sync(db, uid, payload) {
       ON CONFLICT (user_id, uuid) DO UPDATE SET activity = excluded.activity, start = excluded.start, end = excluded.end, minutes = excluded.minutes, kcal = excluded.kcal, date = excluded.date`)
       .bind(uid, w.uuid, w.activity, w.start, w.end, w.minutes, w.kcal, todayIn(profile.timezone, new Date(w.startMs))));
   }
+  for (const w of weights) statements.push(weightStatement(db, uid, w.date, Math.round(w.kg * 100) / 100, 'health'));
   for (const u of deleted) statements.push(db.prepare(`DELETE FROM health_workouts WHERE user_id = ? AND uuid = ?`).bind(uid, u));
   statements.push(db.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(new Date().toISOString(), uid));
   await db.batch(statements);
-  for (const w of weights) await logWeight(db, uid, w, 'health');
   return { ok: true, health: null };
 }

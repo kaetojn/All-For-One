@@ -122,13 +122,18 @@ export async function updateProfile(db, uid, input) {
   return next;
 }
 
+// One guarded upsert, shared by typed and Health weights. A weight from Health never replaces one the user typed
+// (or any other source); a typed one replaces Health's.
+export function weightStatement(db, uid, date, kg, source) {
+  return db.prepare(`INSERT INTO weights (user_id, date, kg, source) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET kg = excluded.kg, source = excluded.source${source === 'health' ? ` WHERE weights.source = 'health'` : ''}`)
+    .bind(uid, date, kg, source);
+}
+
 export async function logWeight(db, uid, input, source = 'manual') {
   const profile = await getProfile(db, uid);
   const date = day(input.date, todayIn(profile.timezone));
   const kg = num(input.kg, 'Weight', 25, 400);
-  // A weight from Health never replaces one the user typed (or any other source); a typed one replaces Health's.
-  await db.prepare(`INSERT INTO weights (user_id, date, kg, source) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET kg = excluded.kg, source = excluded.source${source === 'health' ? ` WHERE weights.source = 'health'` : ''}`)
-    .bind(uid, date, kg, source).run();
+  await weightStatement(db, uid, date, kg, source).run();
   return { date, kg };
 }
 

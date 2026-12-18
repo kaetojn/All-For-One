@@ -97,6 +97,7 @@ test('bad payloads are refused', async () => {
     { workouts: [{ ...good, end: '2026-12-19T07:01:00Z' }] },
     { workouts: [{ ...good, activity: 'Run!' }] },
     { days: Array.from({ length: 401 }, () => ({ date: '2026-12-18' })) },
+    { workouts: [{ ...good, start: 'Dec 18 2026' }] },
     { days: 'nope' },
   ];
   for (const body of bad) {
@@ -126,4 +127,18 @@ test("another user's sync never touches mine", async () => {
   assert.equal(await count(a, 'health_workouts', theirs), 1);
   const a1 = await a.env.DB.prepare(`SELECT activity FROM health_workouts WHERE user_id = ? AND uuid = 'A1'`).bind(mine).first();
   assert.equal(a1.activity, 'walking');
+});
+
+test('400 weights save in one sync with a bounded number of queries', async () => {
+  const a = app();
+  const uid = await user(a);
+  const weights = Array.from({ length: 400 }, (_, i) => ({ date: new Date(Date.UTC(2025, 0, 1) + i * 86400000).toISOString().slice(0, 10), kg: 80 + (i % 10) / 10 }));
+  let prepared = 0;
+  const prepare = a.env.DB.prepare;
+  a.env.DB.prepare = (sql) => { prepared++; return prepare(sql); };
+  const res = await a.call('POST', '/api/health/sync', { weights });
+  a.env.DB.prepare = prepare;
+  assert.equal(res.status, 200);
+  assert.equal(await count(a, 'weights', uid, `AND source = 'health'`), 400);
+  assert.ok(prepared < 450, `${prepared} statements prepared`);
 });
