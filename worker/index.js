@@ -151,6 +151,16 @@ async function api(db, request, path, env) {
   throw new HttpError(404, 'Not found.');
 }
 
+// Pages may only run their own scripts and talk to this site and Anthropic (for the user's own API key).
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://appleid.apple.com";
+function withPageHeaders(res) {
+  if (!(res.headers.get('Content-Type') || '').toLowerCase().startsWith('text/html')) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('Content-Security-Policy', PAGE_CSP);
+  out.headers.set('Referrer-Policy', 'no-referrer');
+  return out;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -158,7 +168,7 @@ export default {
     // Sign-in for Claude lives at /authorize, /token and /register. The /oauth/... spellings are kept as aliases.
     const signin = ['/authorize', '/token', '/register'].includes(path) ? path : path.startsWith('/oauth/') ? path.slice(6) : null;
     const dynamic = path.startsWith('/api/') || signin || path.startsWith('/.well-known/') || path === '/mcp' || path.startsWith('/auth/');
-    if (!dynamic) return env.ASSETS.fetch(request);
+    if (!dynamic) return withPageHeaders(await env.ASSETS.fetch(request));
     try {
       await ensureSchema(env.DB);
       // Record every request Claude makes while connecting (method and path only), so a stalled sign-in can be traced.

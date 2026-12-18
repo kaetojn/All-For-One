@@ -1,4 +1,5 @@
 import { drawSketch } from '/sketch.js';
+import { keyStore, estimatePhoto } from '/estimate.js';
 import { pickFigure, figureLabel, figureStrip, mountFigure } from '/figures.js';
 // All For One web app. No build step and no dependencies: this file is served as written.
 // The server stores metric values; this file converts for display when the profile says imperial.
@@ -177,7 +178,7 @@ const dose = (x) => `${x.sets} × ${x.reps}${x.weight_kg ? ` · ${wOut(x.weight_
 const dots = (done, total, label) => `<div class="dots" role="img" aria-label="${label || `${done} of ${total} done`}">${Array.from({ length: Math.max(total, 1) }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div>`;
 const rowlink = (attrs, label, val, sub, extra = '') => `<button class="rowlink" ${attrs}><span>${label}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="val">${val ?? ''}</span>${extra}<i class="chev" aria-hidden="true"></i></button>`;
 // What AI is available: the Claude connector (Claude-made content) and/or a browser key (instant extras).
-const ai = () => ({ connector: !!(state.data && state.data.claude && state.data.claude.connected), key: false });
+const ai = () => ({ connector: !!(state.data && state.data.claude && state.data.claude.connected), key: !!keyStore.get() });
 const anyAI = () => { const a = ai(); return a.connector || a.key; };
 const coachNote = (text, title = 'From your coach') => !ai().connector ? '' : `<div class="pencil"><b>${title}</b><span>${esc(text)}</span></div>`;
 
@@ -659,17 +660,37 @@ async function shrink(file, max = 1280) {
   return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
 }
 
+// What the body-photo prompt is told about the person: sex, height, latest weight and the pose.
+function bodyContext(pose) {
+  const d = state.data || {};
+  const p = d.profile || {};
+  const w = d.latest && d.latest.weight;
+  return [p.sex, p.height_cm && `${p.height_cm} cm`, w && w.kg && `${w.kg} kg`, `${pose} view`].filter(Boolean).join(', ');
+}
+
 async function uploadPhoto(input) {
   const file = input.files[0];
   if (!file) return;
-  toast('Uploading…');
+  const kind = input.dataset.kind;
+  const key = keyStore.get();
+  toast(key ? 'Reading your photo…' : 'Uploading…');
   const blob = await shrink(file);
+  if (key) {
+    // The photo goes only to Anthropic; the server is sent the numbers and nothing else.
+    const pose = input.dataset.pose;
+    const estimate = await estimatePhoto(key, kind, blob, kind === 'body' ? bodyContext(pose) : '');
+    const saved = await api('POST', '/api/photos/estimate', { kind, pose: kind === 'body' ? pose : undefined, estimate });
+    if (kind === 'meal') state.mealResult = saved;
+    await load();
+    toast('Read straight away. Only the result is saved.');
+    return;
+  }
   let res;
-  try { res = await wait(fetch(`/api/photos?kind=${input.dataset.kind}${input.dataset.pose ? `&pose=${input.dataset.pose}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })); }
+  try { res = await wait(fetch(`/api/photos?kind=${kind}${input.dataset.pose ? `&pose=${input.dataset.pose}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })); }
   catch { throw new Error('No connection, so the photo was not uploaded. Try again when you have signal.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
-  if (input.dataset.kind === 'meal') state.mealResult = data;
+  if (kind === 'meal') state.mealResult = data;
   await load();
   toast(data.estimate ? 'Read and deleted. Result saved.' : anyAI() ? 'Saved privately until your coach reads it, then deleted.' : 'Saved privately.');
 }
@@ -734,7 +755,7 @@ function foodScreen() {
         : state.confirmRefresh ? '<p class="muted small">This asks Claude to search current flyers and prices for your store. It can take a while and uses your Claude plan.</p><div class="row"><button class="primary" data-action="refresh-go">Yes, look up live prices</button><button data-action="refresh-no">Cancel</button></div>'
         : pr.store ? '<button data-action="refresh-ask" style="justify-self:start">Refresh prices</button>' : ''}
     </section>`;
-  const snap = d.photo_storage && anyAI() ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
+  const snap = (d.photo_storage || ai().key) && anyAI() ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
       ${mr ? (mr.estimate && !mr.estimate.unclear ? `<div class="pencil"><b>${esc(mr.estimate.name)}</b><span>About ${mr.estimate.kcal} kcal, ${mr.estimate.protein_g} g protein. Confidence: ${esc(mr.estimate.confidence || 'low')}.</span></div><div class="row"><button class="primary" data-action="add-meal" data-kcal="${mr.estimate.kcal}" data-protein="${mr.estimate.protein_g}">Add to today</button><button data-action="clear-meal">Dismiss</button></div>` : `<p class="muted small">${mr.estimate ? 'That photo could not be read as a meal.' : 'Saved. Instant estimates need the API key; until then your coach reviews meal photos.'}</p>`) : '<p class="muted small">Take a photo and get a rough calorie estimate you can add to today.</p>'}
       <label class="file" style="justify-self:start">Take or choose a photo<input type="file" accept="image/*" capture="environment" data-upload data-kind="meal"></label></section>` : '';
   return `<h1 class="page-title" tabindex="-1">Food</h1>
@@ -879,10 +900,20 @@ function subScreen() {
     if (ai().connector) return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
       <p class="small"><b>Connected</b></p>
       <button class="go" data-action="claude-disconnect" style="justify-self:start">Disconnect Claude</button>
-      <p class="muted small">Disconnecting hides coach notes, reviews and meal plans. Your target and workout plan stay as they are.</p>`;
+      <p class="muted small">Disconnecting hides coach notes, reviews and meal plans. Your target and workout plan stay as they are.</p>
+      <section class="section" aria-labelledby="key-h"><header><h2 id="key-h">Instant photo estimates</h2></header>
+        <p class="muted small">Your own Anthropic API key, stored only in this browser. Photos are read straight away on your account; nothing is stored.</p>
+        <form id="api-key" class="stack"><label>${keyStore.get() ? 'API key saved' : 'API key'}<input type="password" name="key" autocomplete="off" placeholder="${keyStore.get() ? 'Paste a new key to replace it' : 'sk-ant-…'}" required></label>
+          <div class="row"><button class="primary">Save key</button>${keyStore.get() ? '<button type="button" data-action="key-remove">Remove key</button>' : ''}</div></form>
+      </section>`;
     return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
       <ol class="steps"><li>In Claude, add a custom connector with the address below.</li><li>When asked, sign in to All For One (Apple or email and password).</li><li>Ask Claude to review your week.</li></ol>
-      <code>${esc(url)}</code><button class="primary" data-action="copy" data-text="${esc(url)}" style="justify-self:start">Copy address</button>`;
+      <code>${esc(url)}</code><button class="primary" data-action="copy" data-text="${esc(url)}" style="justify-self:start">Copy address</button>
+      <section class="section" aria-labelledby="key-h"><header><h2 id="key-h">Instant photo estimates</h2></header>
+        <p class="muted small">Your own Anthropic API key, stored only in this browser. Photos are read straight away on your account; nothing is stored.</p>
+        <form id="api-key" class="stack"><label>${keyStore.get() ? 'API key saved' : 'API key'}<input type="password" name="key" autocomplete="off" placeholder="${keyStore.get() ? 'Paste a new key to replace it' : 'sk-ant-…'}" required></label>
+          <div class="row"><button class="primary">Save key</button>${keyStore.get() ? '<button type="button" data-action="key-remove">Remove key</button>' : ''}</div></form>
+      </section>`;
   }
   if (name === 'reminders') {
     const on = p.nudge_times.length > 0;
@@ -1034,6 +1065,10 @@ document.addEventListener('submit', (e) => {
     save(() => api('POST', '/api/target', { calories: Number(v.calories), protein_g: state.data.suggested.protein_g, reason: 'Set by hand' }), 'Target set.');
   } else if (form.id === 'nudges') {
     save(() => enableReminders([v.t1, v.t2]), 'Reminders are on.');
+  } else if (form.id === 'api-key') {
+    keyStore.set(String(v.key).trim());
+    toast('Key saved in this browser.');
+    render();
   } else if (form.id === 'condition') {
     save(() => api('PUT', '/api/profile', { conditions: [...state.data.profile.conditions, v.condition] }), 'Noted. Your coach will plan around it.');
   }
@@ -1226,6 +1261,7 @@ async function act(el) {
     return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }), 'Added to today.');
   }
   if (a === 'clear-meal') { state.mealResult = null; return render(); }
+  if (a === 'key-remove') { keyStore.set(null); toast('Key removed from this browser.'); return render(); }
   if (a === 'nudges-off') return save(() => api('PUT', '/api/profile', { nudge_times: [] }), 'Reminders are off.');
   if (a === 'claude-disconnect') { if (!armed(el, 'Tap again to disconnect')) return; await api('POST', '/api/claude/disconnect', {}); state.sub = null; toast('Claude disconnected.'); return load(); }
   if (a === 'del-condition') {
@@ -1319,4 +1355,4 @@ document.addEventListener('input', (e) => {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-load().catch(() => { $app.innerHTML = '<div class="auth-page"><main class="auth-card"><h1>All For One</h1><p class="error">The app could not reach its server. Check your connection, then reload.</p><button class="go" onclick="location.reload()">Reload</button></main></div>'; });
+load().catch(() => { $app.innerHTML = '<div class="auth-page"><main class="auth-card"><h1>All For One</h1><p class="error">The app could not reach its server. Check your connection, then reload.</p><button class="go" id="reload">Reload</button></main></div>'; document.getElementById('reload').addEventListener('click', () => location.reload()); });

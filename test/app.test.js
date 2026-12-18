@@ -711,3 +711,15 @@ test('deleting an account removes everything of theirs and nothing of anyone els
   assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM weights WHERE user_id = ?`).bind(uidB).first()).n, 1);
   assert.equal((await a.call('POST', '/api/signup', { email: 'a@example.com', password: 'correct horse battery' })).status, 201);
 });
+
+test('the app page carries a content security policy', async () => {
+  const ASSETS = { fetch: async (req) => new URL(req.url).pathname.endsWith('.css') ? new Response('a{}', { headers: { 'Content-Type': 'text/css' } }) : new Response('<html></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
+  const a = app({ ASSETS });
+  const page = await a.call('GET', '/');
+  const csp = page.headers.get('Content-Security-Policy');
+  assert.ok(csp.includes("script-src 'self';"));
+  assert.match(csp, /connect-src[^;]*https:\/\/api\.anthropic\.com/);
+  assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer');
+  const css = await a.call('GET', '/styles.css');
+  assert.equal(css.headers.get('Content-Security-Policy'), null);
+});
