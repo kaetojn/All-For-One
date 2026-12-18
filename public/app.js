@@ -390,21 +390,120 @@ function sheetContent() {
 }
 
 function drawSheet() {
-  if (!state.sheet || !state.data?.signed_in) { if ($sheet.open) $sheet.close(); return; }
+  if (!state.sheet || !state.data?.signed_in) { if ($sheet.open) closeSheet(); return; }
   const active = document.activeElement && $sheet.contains(document.activeElement) ? document.activeElement.name : null;
   const keep = $toast.parentElement === $sheet;
   $sheet.innerHTML = sheetContent();
   if (keep) $sheet.append($toast);
-  if (!$sheet.open) $sheet.showModal();
+  if (!$sheet.open) { $sheet.showModal(); sheetMotion.open(); }
+  else if (sheetMotion.closing) sheetMotion.open(); // reopened mid-close: turn around from where it is
   const f = active ? $sheet.querySelector(`[name="${active}"]`) : state.sheet === 'weight' ? $sheet.querySelector('[name="weight"]') : null;
   if (f) f.focus({ preventScroll: true });
 }
+
+/* The sheet's motion. A spring (Apple's damping ratio + response) drives its offset, so any
+   motion can be grabbed and turned around mid-flight; it always starts from where the sheet is
+   and carries the finger's speed. Open and close run along the same path: up from the bottom
+   edge, back down to it. The backdrop dims in step with how far up the sheet is. */
+function spring(from, to, v0, { damping = 1, response = 0.35 } = {}, onFrame, onDone) {
+  const k = (2 * Math.PI / response) ** 2, c = (4 * Math.PI * damping) / response;
+  let x = from, v = v0, last = performance.now(), id = 0, stopped = false;
+  const tick = (now) => {
+    if (stopped) return;
+    let dt = Math.min(0.064, (now - last) / 1000); last = now;
+    for (; dt > 0; dt -= 1 / 240) { const h = Math.min(dt, 1 / 240); v += (-k * (x - to) - c * v) * h; x += v * h; }
+    if (Math.abs(x - to) < 0.5 && Math.abs(v) < 5) { onFrame(to); onDone && onDone(); return; }
+    onFrame(x); id = requestAnimationFrame(tick);
+  };
+  id = requestAnimationFrame(tick);
+  return { stop() { stopped = true; cancelAnimationFrame(id); }, get x() { return x; }, get v() { return v; } };
+}
+// Where a flick would come to rest: UIScrollView's deceleration, as in Designing Fluid Interfaces.
+const project = (v, rate = 0.998) => (v / 1000) * rate / (1 - rate);
+// Past an edge the sheet follows less and less: resistance, not a wall.
+const rubberband = (over, dim, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
+
+const sheetMotion = (() => {
+  let y = 0, anim = null, drag = null;
+  const m = { closing: false };
+  const height = () => $sheet.offsetHeight || innerHeight;
+  const paint = (v) => {
+    y = v;
+    const h = height();
+    if (reduced()) { $sheet.style.transform = ''; $sheet.style.opacity = String(Math.max(0, 1 - Math.max(0, v) / h)); }
+    else $sheet.style.transform = `translate3d(0, ${v}px, 0)`;
+    $sheet.style.setProperty('--dim', String(Math.min(1, Math.max(0, 1 - v / h))));
+  };
+  const stop = () => { if (anim) { anim.stop(); anim = null; } };
+  const to = (target, v0, cfg, done) => {
+    stop();
+    if (reduced()) { // a short cross-fade in place of the slide
+      const from = y, t0 = performance.now();
+      let id = 0;
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / 180);
+        paint(from + (target - from) * p);
+        if (p < 1) id = requestAnimationFrame(step); else { anim = null; done && done(); }
+      };
+      id = requestAnimationFrame(step);
+      anim = { stop: () => cancelAnimationFrame(id) };
+      return;
+    }
+    anim = spring(y, target, v0, cfg, paint, () => { anim = null; done && done(); });
+  };
+  m.open = (v0 = 0, cfg) => { m.closing = false; if (!anim && !drag && y === 0) paint(height()); to(0, v0, cfg); };
+  m.close = (v0 = 0, cfg) => {
+    if (!$sheet.open || m.closing) return;
+    m.closing = true;
+    m.was = state.sheet;
+    state.sheet = null; // a redraw during the exit must not reopen it
+    to(height(), v0, cfg, () => { m.closing = false; $sheet.close(); paint(0); $sheet.style.transform = ''; $sheet.style.opacity = ''; });
+  };
+
+  // Drag from the handle or the title bar. Respond on press; follow 1:1 from where it was grabbed.
+  $sheet.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.grab, .head') || e.target.closest('button, input, a') || e.button > 0) return;
+    stop(); // grabbing mid-flight catches it right where it is
+    if (m.closing) { m.closing = false; state.sheet = m.was; }
+    drag = { id: e.pointerId, start: e.clientY, base: y, moved: false, hist: [{ t: e.timeStamp, y }] };
+    $sheet.setPointerCapture(e.pointerId);
+    $sheet.classList.add('dragging');
+  });
+  $sheet.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    let next = drag.base + (e.clientY - drag.start);
+    if (next < 0) next = -rubberband(-next, height()); // pulled above its resting place
+    paint(next);
+    drag.moved = drag.moved || Math.abs(e.clientY - drag.start) > 4;
+    drag.hist.push({ t: e.timeStamp, y: next });
+    while (drag.hist.length > 2 && e.timeStamp - drag.hist[0].t > 100) drag.hist.shift();
+  });
+  const release = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { hist, moved } = drag;
+    drag = null;
+    $sheet.classList.remove('dragging');
+    const a = hist[0], b = hist[hist.length - 1];
+    const v = b.t > a.t ? ((b.y - a.y) / (b.t - a.t)) * 1000 : 0; // px/s
+    // Choose the outcome from where the flick is heading, not where the finger let go.
+    const dismiss = e.type !== 'pointercancel' && moved && y + project(v) > height() * 0.5;
+    if (dismiss) m.close(v, { damping: 1, response: 0.3 });
+    else to(0, v, Math.abs(v) > 300 ? { damping: 0.8, response: 0.3 } : { damping: 1, response: 0.3 });
+  };
+  $sheet.addEventListener('pointerup', release);
+  $sheet.addEventListener('pointercancel', release);
+  // Escape leaves the same way the sheet came in.
+  $sheet.addEventListener('cancel', (e) => { e.preventDefault(); m.close(); });
+  return m;
+})();
+const closeSheet = () => sheetMotion.close();
+
 $sheet.addEventListener('close', () => { state.sheet = null; if ($toast.parentElement === $sheet) document.body.append($toast); });
 // Tap the dimmed backdrop to dismiss: a click on the dialog element itself but outside its box.
 $sheet.addEventListener('click', (e) => {
   if (e.target !== $sheet) return;
   const r = $sheet.getBoundingClientRect();
-  if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) $sheet.close();
+  if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) closeSheet();
 });
 
 /* ---------- workout ---------- */
@@ -1004,6 +1103,8 @@ function draw() {
   lastScreen = screen;
   if (state.tab === 'food' && state.view === 'tabs' && !state.sub && news().food) store.set('seen:food', news().food);
   if (state.view === 'set' && state.editWeight != null) { const f = $app.querySelector('[data-edit-weight]'); if (f) { f.focus(); f.select(); } }
+  // The stamp hits the card about a fifth of a second into its motion; a short tap lands with it.
+  if (state.stamped && !reduced() && $app.querySelector('.landing') && navigator.vibrate) setTimeout(() => navigator.vibrate(12), 200);
   state.stamped = null;
   state.heroPos = null;
 }
@@ -1173,8 +1274,8 @@ async function act(el) {
 
   // Today
   if (a === 'sheet') { state.sheet = el.dataset.value; return drawSheet(); }
-  if (a === 'sheet-close') return $sheet.close();
-  if (a === 'sheet-sub') { $sheet.close(); return move(() => { state.subFrom = state.tab; state.sub = el.dataset.value; render(); window.scrollTo(0, 0); load().catch(fail); }, 'push'); }
+  if (a === 'sheet-close') return closeSheet();
+  if (a === 'sheet-sub') { closeSheet(); return move(() => { state.subFrom = state.tab; state.sub = el.dataset.value; render(); window.scrollTo(0, 0); load().catch(fail); }, 'push'); }
   if (a === 'review-toggle') { state.reviewOpen = !state.reviewOpen; return render(); }
   if (a === 'stop-clear') {
     if (!armed(el, 'Tap again to confirm you are cleared to train')) return;
