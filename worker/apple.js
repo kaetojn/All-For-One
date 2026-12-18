@@ -12,8 +12,16 @@ const fromB64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g
 
 export const appleEnabled = (env) => !!(env.APPLE_SERVICES_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY);
 
-// Only paths on this site: "/x" is fine, "//host" and "/\host" would leave it.
-const safeReturn = (r) => (typeof r === 'string' && r.startsWith('/') && r[1] !== '/' && r[1] !== '\\' ? r : '/');
+// Only paths on this site. Browsers drop tabs and newlines and read a backslash as "/", so a tab or
+// backslash after the first "/" could leave it: refuse control characters and backslashes outright,
+// then resolve against this origin and compare.
+function safeReturn(r, origin) {
+  if (typeof r !== 'string' || !r.startsWith('/') || /[\u0000-\u001f\u007f\\]/.test(r)) return '/';
+  try {
+    const u = new URL(r, origin);
+    return u.origin === origin ? u.pathname + u.search + u.hash : '/';
+  } catch { return '/'; }
+}
 
 const redirectUri = (origin) => `${origin}/auth/apple/callback`;
 
@@ -23,7 +31,7 @@ export async function startUrl(db, env, origin, returnTo) {
   const now = Date.now();
   await db.batch([
     db.prepare(`DELETE FROM apple_states WHERE expires_at < ?`).bind(now),
-    db.prepare(`INSERT INTO apple_states (state_hash, nonce, return_to, expires_at) VALUES (?, ?, ?, ?)`).bind(await sha256(state), nonce, safeReturn(returnTo), now + STATE_MS),
+    db.prepare(`INSERT INTO apple_states (state_hash, nonce, return_to, expires_at) VALUES (?, ?, ?, ?)`).bind(await sha256(state), nonce, safeReturn(returnTo, origin), now + STATE_MS),
   ]);
   const q = (v) => encodeURIComponent(v);
   return `${APPLE}/auth/authorize?response_type=code&response_mode=form_post&scope=name%20email&client_id=${q(env.APPLE_SERVICES_ID)}&redirect_uri=${q(redirectUri(origin))}&state=${q(state)}&nonce=${q(await sha256(nonce))}`;

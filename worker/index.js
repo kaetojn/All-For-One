@@ -27,23 +27,41 @@ const json = (body, status = 200, headers = {}) =>
 const redirect = (location, headers = {}) => new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', ...headers } });
 
 // Sign in with Apple. The callback is a cross-site form POST from Apple, so it sits outside api() and its
-// Origin check; the single-use state is what ties it to a sign-in this site started.
+// Origin check. Two things tie it to a sign-in this browser started: the single-use state, and a cookie
+// holding that state (SameSite=None, because Apple's POST is cross-site), so someone can't post their own
+// state and code from your browser and sign you into their account.
+const APPLE_STATE_COOKIE = 'afo_apple_state';
+const appleStateCookie = (value, maxAge) => `${APPLE_STATE_COOKIE}=${value}; Path=/auth/apple; HttpOnly; Secure; SameSite=None; Max-Age=${maxAge}`;
+
 async function appleAuth(db, request, url, env) {
   if (url.pathname === '/auth/apple' && request.method === 'GET') {
-    if (!apple.appleEnabled(env)) return redirect('/?auth_error=apple');
-    return redirect(await apple.startUrl(db, env, url.origin, url.searchParams.get('return_to')));
+    try {
+      if (!apple.appleEnabled(env)) throw new Error('apple: not set up');
+      const location = await apple.startUrl(db, env, url.origin, url.searchParams.get('return_to'));
+      return redirect(location, { 'Set-Cookie': appleStateCookie(new URL(location).searchParams.get('state'), 600) });
+    } catch (e) {
+      console.error('apple sign-in failed:', e && e.message);
+      return redirect('/?auth_error=apple');
+    }
   }
   if (url.pathname === '/auth/apple/callback' && request.method === 'POST') {
+    const headers = new Headers({ Location: '/', 'Cache-Control': 'no-store' });
+    headers.append('Set-Cookie', appleStateCookie('', 0));
     try {
       if (!apple.appleEnabled(env)) throw new Error('apple: not set up');
       const form = new URLSearchParams(await request.text());
+      const cookie = (request.headers.get('Cookie') || '').match(new RegExp(`(?:^|;\\s*)${APPLE_STATE_COOKIE}=([^;]+)`));
+      // Checked before the state is claimed, so a forged post can't use up someone else's sign-in.
+      if (!cookie || cookie[1] !== form.get('state')) throw new Error('apple: state not from this browser');
       const { user, returnTo } = await apple.callback(db, env, form, url.origin, env.APPLE_FETCH || fetch);
-      return redirect(returnTo, { 'Set-Cookie': await sessionCookie(db, user.id) });
+      headers.set('Location', returnTo);
+      headers.append('Set-Cookie', await sessionCookie(db, user.id));
     } catch (e) {
       const taken = e instanceof HttpError && e.message === 'apple_email_taken';
       if (!taken) console.error('apple sign-in failed:', e && e.message);
-      return redirect(`/?auth_error=${taken ? 'apple_email_taken' : 'apple'}`);
+      headers.set('Location', `/?auth_error=${taken ? 'apple_email_taken' : 'apple'}`);
     }
+    return new Response(null, { status: 302, headers });
   }
   return json({ error: 'Not found.' }, 404);
 }

@@ -72,13 +72,17 @@ async function start(a, returnTo) {
 }
 
 // Runs the whole flow: start, Apple signs a token with these claims (on top of valid defaults), callback.
-async function appleSignIn({ a, apple }, claims = {}, { returnTo, key, state } = {}) {
+// `cookie` replaces the browser's cookies on the callback (to post from a different browser).
+async function appleSignIn({ a, apple }, claims = {}, { returnTo, key, state, cookie } = {}) {
   const started = await start(a, returnTo);
   const iat = Math.floor(Date.now() / 1000);
   apple.nextToken = idToken({ iss: 'https://appleid.apple.com', aud: SERVICES_ID, iat, exp: iat + 600, sub: 'apple-sub-1', nonce: started.nonce, ...claims }, key);
-  const res = await a.call('POST', '/auth/apple/callback', new URLSearchParams({ state: state ?? started.state, code: 'c1' }));
+  const res = await a.call('POST', '/auth/apple/callback', new URLSearchParams({ state: state ?? started.state, code: 'c1' }), cookie === undefined ? {} : { Cookie: cookie });
   return { res, started };
 }
+
+const setsSession = (res) => res.headers.getSetCookie().some((c) => c.startsWith('afo_session='));
+const clearsState = (res) => res.headers.getSetCookie().some((c) => c.startsWith('afo_apple_state=;') && /Max-Age=0/.test(c));
 
 test('the sign-in link carries Apple’s required parameters and a hashed nonce', async () => {
   const { a } = appleApp();
@@ -99,7 +103,8 @@ test('a new Apple user gets an account and a session', async () => {
   const { res } = await appleSignIn(ctx, { email: 'New@Example.com', email_verified: 'true' });
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('Location'), '/');
-  assert.match(res.headers.get('Set-Cookie'), /^afo_session=/);
+  assert.ok(setsSession(res));
+  assert.ok(clearsState(res));
   const state = (await ctx.a.call('GET', '/api/state')).data;
   assert.equal(state.signed_in, true);
   assert.equal(state.user.email, 'new@example.com');
@@ -142,7 +147,7 @@ test('an unverified email that is already taken is refused', async () => {
   ctx.a.signOut();
   const { res } = await appleSignIn(ctx, { email: 'me@example.com', email_verified: 'false' });
   assert.equal(res.headers.get('Location'), '/?auth_error=apple_email_taken');
-  assert.equal(res.headers.get('Set-Cookie'), null);
+  assert.ok(!setsSession(res));
   const unknown = await appleSignIn(ctx, { sub: 'apple-sub-2' });
   assert.equal(unknown.res.headers.get('Location'), '/?auth_error=apple_email_taken', 'no email and no match');
   assert.equal((await ctx.a.env.DB.prepare(`SELECT COUNT(*) AS n FROM apple_accounts`).first()).n, 0);
@@ -154,7 +159,7 @@ test('a bad state, a wrong audience or an expired token is refused', async () =>
   const now = Math.floor(Date.now() / 1000);
   // Each case must fail for its own reason, which the server logs.
   const cases = [
-    [{ ...good }, { state: 'not-a-real-state' }, 'unknown or expired state'],
+    [{ ...good }, { state: 'not-a-real-state', cookie: 'afo_apple_state=not-a-real-state' }, 'unknown or expired state'],
     [{ ...good, aud: 'com.someone.else' }, {}, 'wrong audience'],
     [{ ...good, exp: now - 10 }, {}, 'expired'],
     [{ ...good, iss: 'https://evil.example' }, {}, 'wrong issuer'],
@@ -170,7 +175,8 @@ test('a bad state, a wrong audience or an expired token is refused', async () =>
       const { res } = await appleSignIn(ctx, claims, opts);
       assert.equal(res.status, 302);
       assert.equal(res.headers.get('Location'), '/?auth_error=apple', reason);
-      assert.equal(res.headers.get('Set-Cookie'), null);
+      assert.ok(!setsSession(res));
+      assert.ok(clearsState(res));
       assert.deepEqual(logged, [`apple sign-in failed: apple: ${reason}`]);
     }
     assert.equal((await ctx.a.env.DB.prepare(`SELECT COUNT(*) AS n FROM users`).first()).n, 0);
@@ -180,17 +186,57 @@ test('a bad state, a wrong audience or an expired token is refused', async () =>
     assert.equal(res.headers.get('Location'), '/');
     ctx.a.signOut();
     logged.length = 0;
-    const again = await ctx.a.call('POST', '/auth/apple/callback', new URLSearchParams({ state: started.state, code: 'c1' }));
+    const again = await ctx.a.call('POST', '/auth/apple/callback', new URLSearchParams({ state: started.state, code: 'c1' }), { Cookie: `afo_apple_state=${started.state}` });
     assert.equal(again.headers.get('Location'), '/?auth_error=apple');
-    assert.equal(again.headers.get('Set-Cookie'), null);
+    assert.ok(!setsSession(again));
     assert.deepEqual(logged, ['apple sign-in failed: apple: unknown or expired state']);
   } finally { console.error = realConsoleError; }
 });
 
+test('the callback only works in the browser that started it', async () => {
+  const ctx = appleApp();
+  const good = { email: 'v@example.com', email_verified: true };
+  const realConsoleError = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    for (const cookie of ['unrelated=1', 'afo_apple_state=someone-elses-state']) {
+      logged.length = 0;
+      const { res, started } = await appleSignIn(ctx, good, { cookie });
+      assert.equal(res.headers.get('Location'), '/?auth_error=apple');
+      assert.ok(!setsSession(res));
+      assert.deepEqual(logged, ['apple sign-in failed: apple: state not from this browser']);
+      assert.ok(await ctx.a.env.DB.prepare(`SELECT 1 FROM apple_states WHERE state_hash = ?`).bind(createHash('sha256').update(started.state).digest('base64url')).first(), 'state not used up');
+    }
+  } finally { console.error = realConsoleError; }
+  assert.equal(ctx.apple.tokenRequests.length, 0);
+  // The start sets the cookie Apple's cross-site POST will carry back.
+  const res = await ctx.a.call('GET', '/auth/apple');
+  const set = res.headers.getSetCookie().find((c) => c.startsWith('afo_apple_state='));
+  assert.equal(set, `afo_apple_state=${new URL(res.headers.get('Location')).searchParams.get('state')}; Path=/auth/apple; HttpOnly; Secure; SameSite=None; Max-Age=600`);
+});
+
+test('a failure to start goes back to the app with an error', async () => {
+  const ctx = appleApp();
+  const realPrepare = ctx.a.env.DB.prepare;
+  await ctx.a.call('GET', '/api/state');
+  ctx.a.env.DB.prepare = (sql) => { if (sql.includes('apple_states')) throw new Error('db down'); return realPrepare(sql); };
+  const realConsoleError = console.error;
+  console.error = () => {};
+  try {
+    const res = await ctx.a.call('GET', '/auth/apple');
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('Location'), '/?auth_error=apple');
+  } finally { console.error = realConsoleError; ctx.a.env.DB.prepare = realPrepare; }
+});
+
 test('return_to stays on this site', async () => {
   const ctx = appleApp();
-  const evil = await appleSignIn(ctx, { email: 'r@example.com', email_verified: true }, { returnTo: '//evil.example' });
-  assert.equal(evil.res.headers.get('Location'), '/');
+  await appleSignIn(ctx, { email: 'r@example.com', email_verified: true });
+  for (const returnTo of ['//evil.example', '/\t/evil.example', '/\\evil.example', 'https://evil.example/', '/ok\n']) {
+    const { res } = await appleSignIn(ctx, {}, { returnTo });
+    assert.equal(res.headers.get('Location'), '/', JSON.stringify(returnTo));
+  }
   const ok = await appleSignIn(ctx, {}, { returnTo: '/authorize?client_id=abc&state=x' });
   assert.equal(ok.res.headers.get('Location'), '/authorize?client_id=abc&state=x');
 });
