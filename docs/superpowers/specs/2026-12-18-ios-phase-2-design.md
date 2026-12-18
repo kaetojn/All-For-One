@@ -183,7 +183,7 @@ These are requirements, not nice-to-haves.
    - **Same account on both:** one Apple Developer team, so the user's Apple `sub` is the same on the web and in the app, and linking works.
    - **Revocation:** Apple requires revoking on account deletion, so the native flow also sends the authorization code. The server exchanges it for a refresh token, with the bundle ID as client, and stores it in `apple_accounts` like the web flow.
    - **When the native button shows:** native sign-in therefore needs `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. The button shows when those are set. `APPLE_SERVICES_ID` is only for the web.
-   - **Name:** the user's name, which Apple gives only on first sign-in, is sent along from the native credential and stored if the account is new.
+   - **Name:** not stored. Accounts have no name field, and nothing in the app uses one. Apple's one-time name is ignored, the same as on the web.
 6. **Cookies.**
    - **Store:** the app uses `WKWebsiteDataStore.default()`, so the session cookie lasts across launches.
    - **Apple buttons:** inside the app, the web "Continue with Apple" link is replaced by the native button. The web redirect flow and its `SameSite=None` state cookie are not used there.
