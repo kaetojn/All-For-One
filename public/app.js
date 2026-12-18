@@ -17,7 +17,7 @@ const $busy = document.getElementById('busy');
 const state = {
   data: null, tab: 'today', view: 'tabs', sub: null, subFrom: null, history: null, targets: null, plan: null, authError: '', authMode: 'login', forgotSent: false, resetToken: null,
   session: null, setPos: null, editWeight: null, result: null, finish: { effort: null, feeling: null, symptoms: [], hurt: false },
-  body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false, syncKey: null,
+  body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false,
   intro: { step: 0, units: 'metric', equipment: [] }, sheet: null, stamped: null, figView: 'front', reviewOpen: false, saved: null,
 };
 
@@ -176,7 +176,10 @@ const loaded = (x) => x.equipment && !/body ?only|none|bodyweight/i.test(x.equip
 const dose = (x) => `${x.sets} × ${x.reps}${x.weight_kg ? ` · ${wOut(x.weight_kg)} ${wUnit()}` : loaded(x) ? ' · set a weight' : ''}`;
 const dots = (done, total, label) => `<div class="dots" role="img" aria-label="${label || `${done} of ${total} done`}">${Array.from({ length: Math.max(total, 1) }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div>`;
 const rowlink = (attrs, label, val, sub, extra = '') => `<button class="rowlink" ${attrs}><span>${label}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="val">${val ?? ''}</span>${extra}<i class="chev" aria-hidden="true"></i></button>`;
-const coachNote = (text, title = 'From your coach') => `<div class="pencil"><b>${title}</b><span>${esc(text)}</span></div>`;
+// What AI is available: the Claude connector (Claude-made content) and/or a browser key (instant extras).
+const ai = () => ({ connector: !!(state.data && state.data.claude && state.data.claude.connected), key: false });
+const anyAI = () => { const a = ai(); return a.connector || a.key; };
+const coachNote = (text, title = 'From your coach') => !ai().connector ? '' : `<div class="pencil"><b>${title}</b><span>${esc(text)}</span></div>`;
 
 // Coach changes stay marked until they have been seen (cleared when their screen is opened).
 const news = () => {
@@ -345,7 +348,7 @@ function todayScreen() {
     ${stampCard(d)}
     ${anchor(d)}
     ${logRows(d)}
-    ${review ? `<section class="section" aria-labelledby="rev-h"><header><h2 id="rev-h">Coach review</h2><span class="muted">${niceDate(review.period_end)}</span></header>
+    ${review && ai().connector ? `<section class="section" aria-labelledby="rev-h"><header><h2 id="rev-h">Coach review</h2><span class="muted">${niceDate(review.period_end)}</span></header>
       <div class="pencil ${state.reviewOpen ? 'open' : 'clip'}"><p>${esc(review.summary)}</p><span class="by">Next review in ${review.days_until ?? d.review.days_until} days</span></div>
       <button class="link" data-action="review-toggle" aria-expanded="${state.reviewOpen}">${state.reviewOpen ? 'Show less' : 'Read the whole review'}</button></section>` : ''}`;
 }
@@ -668,7 +671,7 @@ async function uploadPhoto(input) {
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
   if (input.dataset.kind === 'meal') state.mealResult = data;
   await load();
-  toast(data.estimate ? 'Read and deleted. Result saved.' : 'Saved privately until your coach reads it, then deleted.');
+  toast(data.estimate ? 'Read and deleted. Result saved.' : anyAI() ? 'Saved privately until your coach reads it, then deleted.' : 'Saved privately.');
 }
 
 const estimateLine = (p) => {
@@ -678,15 +681,21 @@ const estimateLine = (p) => {
   return p.kind === 'body' ? `About ${e.body_fat_low}–${e.body_fat_high}% body fat` : `${e.name} · about ${e.kcal} kcal`;
 };
 
+const gallery = (list) => {
+  const shown = list.filter((p) => p.url);
+  return shown.length ? `<div class="gallery">${shown.map((p) => `<figure><img src="${esc(p.url)}" alt="${cap(p.pose || 'Progress')} photo from ${niceDate(p.date)}" loading="lazy"><figcaption class="muted small">${niceDate(p.date)} · ${esc(p.pose || '')}</figcaption></figure>`).join('')}</div>` : '';
+};
+
 function photosCard() {
   const d = state.data;
   if (!d.photo_storage) return '';
   const list = state.photos || [];
   return `<details class="fold rows" data-keep="photos" ${state.open === 'photos' ? 'open' : ''}><summary class="rowlink"><span>Photo check-ins</span><span class="val">${list.length || 'None yet'}</span><i class="chev" aria-hidden="true"></i></summary>
     <div class="inside">
-      <p class="muted small">Same spot, same light, same pose each time. Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${d.photo_ai ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}</p>
+      <p class="muted small">Same spot, same light, same pose each time. ${anyAI() ? `Each photo is read for a rough body-fat range, then deleted; only the result is kept. ${ai().key ? 'Results appear straight away.' : 'Your coach reads them at the next review.'}` : 'Saved privately so you can compare over time.'}</p>
       <div class="row">${['front', 'side', 'back'].map((pose) => `<label class="file">${cap(pose)}<input type="file" accept="image/*" data-upload data-kind="body" data-pose="${pose}" aria-label="Add a ${pose} photo"></label>`).join('')}</div>
-      ${list.length ? `<div class="list">${list.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
+      ${!anyAI() ? gallery(list) : ''}
+      ${anyAI() && list.length ? `<div class="list">${list.map((p) => `<div><span><b>${esc(estimateLine(p))}</b><br><span class="muted small">${niceDate(p.date)} · ${p.pose}${p.estimate && p.estimate.notes ? ` · ${esc(p.estimate.notes)}` : ''}</span></span><button class="link fit" data-action="del-photo" data-id="${p.id}" aria-label="Remove the result from ${niceDate(p.date)}">Remove</button></div>`).join('')}</div>` : ''}
     </div></details>`;
 }
 
@@ -705,7 +714,7 @@ function foodScreen() {
   const mr = state.mealResult;
   const t = d.target;
   const fresh = news().food;
-  const setupRow = `<div class="rows">${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set', p.store ? `${p.weekly_budget ? `${money(p.weekly_budget)} a week · ` : ''}${p.household} ${p.household === 1 ? 'person' : 'people'}${p.diet.length ? ` · ${p.diet.length} dietary needs` : ''}` : 'Store, budget and dietary needs')}</div>`;
+  const setupRow = !ai().connector ? '' : `<div class="rows">${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set', p.store ? `${p.weekly_budget ? `${money(p.weekly_budget)} a week · ` : ''}${p.household} ${p.household === 1 ? 'person' : 'people'}${p.diet.length ? ` · ${p.diet.length} dietary needs` : ''}` : 'Store, budget and dietary needs')}</div>`;
   const calories = `<section class="section" aria-labelledby="cal-h"><header><h2 id="cal-h">Calories</h2>${t ? `<span class="muted">set by ${t.set_by === 'claude' ? 'your coach' : 'you'}</span>` : ''}</header>
     ${t && t.set_by === 'claude' && t.reason ? coachNote(t.reason, fresh ? 'New from your coach' : 'Why this target') : ''}
     <div class="rows">${rowlink('data-action="sub" data-value="calories"', t ? `${t.calories} kcal a day` : 'No target yet', t ? 'Change' : 'Choose one', t && t.protein_g ? `${t.protein_g} g protein` : d.goal ? 'Pick from the suggestions' : 'Set a goal first, then choose a target', fresh ? '<i class="new" aria-label="New"></i>' : '')}</div></section>`;
@@ -719,21 +728,21 @@ function foodScreen() {
       <div class="rows"><div class="pad" style="padding-block:4px"><div class="list">${plan.shopping.map((s, i) => `<label><span class="row" style="gap:14px"><input type="checkbox" class="fit" data-action="bought" data-index="${i}" ${s.bought ? 'checked' : ''}><span class="${s.bought ? 'bought' : ''}">${esc(s.item)}${s.qty ? ` <span class="muted small">${esc(s.qty)}</span>` : ''}</span></span><span class="muted small">${money(s.est_price)}</span></label>`).join('')}</div></div></div>
       <p class="muted small">Prices are estimates.${spent ? ` ${money(spent)} ticked off so far.` : ''}</p></section>` : '';
   const pr = f.prices;
-  const prices = `<section class="section" aria-labelledby="price-h"><header><h2 id="price-h">Store prices</h2></header>
+  const prices = !ai().connector ? '' : `<section class="section" aria-labelledby="price-h"><header><h2 id="price-h">Store prices</h2></header>
       <p class="small">${pr.store ? (pr.items ? `${pr.items} prices on file for ${esc(pr.store)}, last checked ${niceDate(pr.newest)}.` : `No prices on file for ${esc(pr.store)} yet.`) : 'Choose your store in Shopping setup first.'}</p>
       ${pr.refresh_requested ? '<p class="muted small">Refresh requested. Your coach will look up current prices at the next review, or sooner if you ask.</p>'
         : state.confirmRefresh ? '<p class="muted small">This asks Claude to search current flyers and prices for your store. It can take a while and uses your Claude plan.</p><div class="row"><button class="primary" data-action="refresh-go">Yes, look up live prices</button><button data-action="refresh-no">Cancel</button></div>'
         : pr.store ? '<button data-action="refresh-ask" style="justify-self:start">Refresh prices</button>' : ''}
     </section>`;
-  const snap = d.photo_storage ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
+  const snap = d.photo_storage && anyAI() ? `<section class="section" aria-labelledby="snap-h"><header><h2 id="snap-h">Snap a meal</h2></header>
       ${mr ? (mr.estimate && !mr.estimate.unclear ? `<div class="pencil"><b>${esc(mr.estimate.name)}</b><span>About ${mr.estimate.kcal} kcal, ${mr.estimate.protein_g} g protein. Confidence: ${esc(mr.estimate.confidence || 'low')}.</span></div><div class="row"><button class="primary" data-action="add-meal" data-kcal="${mr.estimate.kcal}" data-protein="${mr.estimate.protein_g}">Add to today</button><button data-action="clear-meal">Dismiss</button></div>` : `<p class="muted small">${mr.estimate ? 'That photo could not be read as a meal.' : 'Saved. Instant estimates need the API key; until then your coach reviews meal photos.'}</p>`) : '<p class="muted small">Take a photo and get a rough calorie estimate you can add to today.</p>'}
       <label class="file" style="justify-self:start">Take or choose a photo<input type="file" accept="image/*" capture="environment" data-upload data-kind="meal"></label></section>` : '';
   return `<h1 class="page-title" tabindex="-1">Food</h1>
     ${p.store ? '' : setupRow}
     ${calories}
     ${plan && plan.reason ? coachNote(plan.reason, 'About this week\'s meals') : ''}
-    <section class="section" aria-labelledby="meals-h"><header><h2 id="meals-h">This week's meals</h2></header>${meals}</section>
-    ${shopping}${snap}${prices}
+    ${ai().connector ? `<section class="section" aria-labelledby="meals-h"><header><h2 id="meals-h">This week's meals</h2></header>${meals}</section>` : ''}
+    ${ai().connector ? shopping : ''}${snap}${prices}
     ${p.store ? setupRow : ''}`;
 }
 
@@ -777,12 +786,11 @@ function youScreen() {
       ${rowlink('data-action="sub" data-value="build"', 'Build', BUILDS[p.build || 'muscular'])}
       ${rowlink('data-action="sub" data-value="notes"', 'Health notes', p.conditions.length ? `${p.conditions.length}` : 'None')}
     </div></section>
-    <section class="section"><header><h2>Coach and reminders</h2></header><div class="rows">
-      ${rowlink('data-action="sub" data-value="claude"', 'Connect Claude', '')}
-      ${rowlink('data-action="sub" data-value="review_cadence"', 'Coach review', CADENCE[p.review_cadence])}
+    <section class="section"><header><h2>${ai().connector ? 'Coach and reminders' : 'Reminders'}</h2></header><div class="rows">
+      ${rowlink('data-action="sub" data-value="claude"', 'Connect Claude', ai().connector ? 'Connected' : '')}
+      ${ai().connector ? rowlink('data-action="sub" data-value="review_cadence"', 'Coach review', CADENCE[p.review_cadence]) : ''}
       ${rowlink('data-action="sub" data-value="reminders"', 'Reminders', on ? p.nudge_times.join(' · ') : 'Off')}
-      ${rowlink('data-action="sub" data-value="health"', 'Apple Health', state.syncKey ? 'Key created' : 'Set up')}
-      ${rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set')}
+      ${ai().connector ? rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set') : ''}
     </div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
@@ -868,8 +876,12 @@ function subScreen() {
   }
   if (name === 'claude') {
     const url = `${location.origin}/mcp`;
+    if (ai().connector) return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
+      <p class="small"><b>Connected</b></p>
+      <button class="go" data-action="claude-disconnect" style="justify-self:start">Disconnect Claude</button>
+      <p class="muted small">Disconnecting hides coach notes, reviews and meal plans. Your target and workout plan stay as they are.</p>`;
     return `${head('Connect Claude', 'Claude is your coach: it reads your data, adjusts your plan and targets, and leaves a note for every change.')}
-      <ol class="steps"><li>In Claude, add a custom connector with the address below.</li><li>When asked, sign in with your All For One email and password.</li><li>Ask Claude to review your week.</li></ol>
+      <ol class="steps"><li>In Claude, add a custom connector with the address below.</li><li>When asked, sign in to All For One (Apple or email and password).</li><li>Ask Claude to review your week.</li></ol>
       <code>${esc(url)}</code><button class="primary" data-action="copy" data-text="${esc(url)}" style="justify-self:start">Copy address</button>`;
   }
   if (name === 'reminders') {
@@ -878,18 +890,6 @@ function subScreen() {
       <form id="nudges" class="stack"><div class="rows"><div class="pad"><div class="split"><label>Workout nudge<input type="time" name="t1" value="${p.nudge_times[0] || '17:30'}" required></label><label>Evening check<input type="time" name="t2" value="${p.nudge_times[1] || '21:00'}" required></label></div></div></div>
         <button class="go">${on ? 'Update times' : 'Turn on reminders'}</button>${on ? '<button type="button" data-action="nudges-off">Turn reminders off</button>' : ''}</form>
       ${standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
-  }
-  if (name === 'health') {
-    return `${head('Apple Health', 'An iPhone Shortcut sends your daily active calories, steps, workout calories and weight to the app.')}
-      ${state.syncKey ? `<p class="small"><b>Your sync key.</b> Copy it now; it is shown once.</p><code>${esc(state.syncKey)}</code><button data-action="copy" data-text="${esc(state.syncKey)}" style="justify-self:start">Copy key</button>` : '<button class="primary" data-action="sync-key" style="justify-self:start">Create a sync key</button><p class="muted small">Creating a new key stops the old one working.</p>'}
-      <ol class="steps">
-        <li>In the Shortcuts app, create a shortcut. Add Health actions to find today's Active Energy, Steps, Workouts and latest Weight, and total each one.</li>
-        <li>Add "Get Contents of URL" with the address below, method POST.</li>
-        <li>Add a header named Authorization with the value "Bearer " followed by your sync key.</li>
-        <li>Set the request body to JSON with any of: active_kcal, steps, workout_kcal, workout_minutes, weight_kg (or weight_lb).</li>
-        <li>Under Automation, run it every evening. The next morning, your weight shows on Today if it came through.</li>
-      </ol>
-      <code>${esc(location.origin)}/api/health/ingest</code><button data-action="copy" data-text="${esc(location.origin)}/api/health/ingest" style="justify-self:start">Copy address</button>`;
   }
   if (name === 'notes') {
     return `${head('Health notes', 'Conditions and injuries your coach should plan around. This is not medical advice, and nothing here is shared outside your account.')}
@@ -1227,7 +1227,7 @@ async function act(el) {
   }
   if (a === 'clear-meal') { state.mealResult = null; return render(); }
   if (a === 'nudges-off') return save(() => api('PUT', '/api/profile', { nudge_times: [] }), 'Reminders are off.');
-  if (a === 'sync-key') { state.syncKey = (await api('POST', '/api/sync-key', {})).key; return render(); }
+  if (a === 'claude-disconnect') { if (!armed(el, 'Tap again to disconnect')) return; await api('POST', '/api/claude/disconnect', {}); state.sub = null; toast('Claude disconnected.'); return load(); }
   if (a === 'del-condition') {
     const before = state.data.profile.conditions;
     await save(() => api('PUT', '/api/profile', { conditions: before.filter((_, i) => i !== Number(el.dataset.index)) }));
