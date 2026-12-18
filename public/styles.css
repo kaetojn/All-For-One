@@ -348,3 +348,5 @@ nav.tabs { view-transition-name: nav; }
 /* The older generated sketch (?sketch). */
 .sketch { aspect-ratio: 1 / 2; max-height: 520px; margin: 0 auto; width: 100%; }
 .sketch svg { width: 100%; height: 100%; display: block; }
+a.go { display: grid; place-items: center; text-decoration: none; border: 1px solid var(--print); }
+.auth-card .small a { color: inherit; }

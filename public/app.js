@@ -15,7 +15,7 @@ const $toast = document.getElementById('toast');
 const $sheet = document.getElementById('sheet');
 const $busy = document.getElementById('busy');
 const state = {
-  data: null, tab: 'today', view: 'tabs', sub: null, subFrom: null, history: null, targets: null, plan: null, authError: '',
+  data: null, tab: 'today', view: 'tabs', sub: null, subFrom: null, history: null, targets: null, plan: null, authError: '', authMode: 'login', forgotSent: false, resetToken: null,
   session: null, setPos: null, editWeight: null, result: null, finish: { effort: null, feeling: null, symptoms: [], hurt: false },
   body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false, syncKey: null,
   intro: { step: 0, units: 'metric', equipment: [] }, sheet: null, stamped: null, figView: 'front', reviewOpen: false, saved: null,
@@ -188,15 +188,38 @@ const news = () => {
 /* ---------- sign-in and first run ---------- */
 
 function authScreen() {
-  const claim = state.data.can_sign_up;
-  return `<div class="auth-page"><main class="auth-card fade">
-    <div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${claim ? 'Create your account to claim this app. Sign-up closes after that.' : 'Welcome back.'}</p></div>
-    ${state.authError ? `<p class="error" role="alert">${esc(state.authError)}</p>` : ''}
-    <form id="auth" data-mode="${claim ? 'signup' : 'login'}">
-      <label>Email<input name="email" type="email" autocomplete="username" required></label>
-      <label>Password${claim ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${claim ? 'new-password' : 'current-password'}" minlength="${claim ? 10 : 1}" required></label>
-      <button class="go">${claim ? 'Create account' : 'Sign in'}</button>
-    </form>
+  const mode = state.authMode;
+  const err = state.authError ? `<p class="error" role="alert">${esc(state.authError)}</p>` : '';
+  const swap = (to, label) => `<button type="button" class="link" data-action="auth-mode" data-value="${to}">${label}</button>`;
+  let inner;
+  if (mode === 'forgot') {
+    inner = `<div class="stack" style="gap:6px"><h1>Reset your password</h1><p class="muted">Enter your email and we'll send a link.</p></div>
+      ${state.forgotSent ? '<p role="status">If an account uses that email, a reset link is on its way. It lasts an hour.</p>' : `${err}<form id="auth" data-mode="forgot">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <button class="go">Send reset link</button>
+      </form>`}
+      ${swap('login', 'Back to sign in')}`;
+  } else if (mode === 'reset') {
+    inner = `<div class="stack" style="gap:6px"><h1>Choose a new password</h1><p class="muted">10 characters or more. You'll be signed in after.</p></div>
+      ${err}<form id="auth" data-mode="reset">
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+        <button class="go">Set password</button>
+      </form>
+      ${swap('forgot', 'Send me a new link')}`;
+  } else {
+    const signup = mode === 'signup';
+    inner = `<div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${signup ? 'Create your account. It is free.' : 'Welcome back.'}</p></div>
+      ${state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
+      ${err}<form id="auth" data-mode="${signup ? 'signup' : 'login'}">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <label>Password${signup ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 10 : 1}" required></label>
+        <button class="go">${signup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${signup ? '' : swap('forgot', 'Forgot your password?')}
+      ${swap(signup ? 'login' : 'signup', signup ? 'I already have an account' : 'Create an account')}`;
+  }
+  return `<div class="auth-page"><main class="auth-card fade">${inner}
+    <p class="muted small"><a href="/privacy.html">Privacy</a></p>
   </main></div>`;
 }
 
@@ -763,6 +786,7 @@ function youScreen() {
     </div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
+      ${rowlink('data-action="sub" data-value="delete"', 'Delete account', '')}
     </div>
     <p class="group-note">Exercise photos are from the public-domain Free Exercise DB.</p></section>`;
 }
@@ -835,6 +859,12 @@ function subScreen() {
       ${body}
       ${d.projection ? `<p class="small">${projectionLine(d.projection, s.target_weight_kg)}</p>` : ''}
       ${hist.length ? `<section class="section"><header><h2>History</h2></header><div class="rows"><div class="pad" style="padding-block:4px"><div class="list">${hist.map((t) => `<div><span><b>${t.calories} kcal</b>${t.protein_g ? ` · ${t.protein_g} g protein` : ''}<br><span class="muted small">${niceDate(t.created_at.slice(0, 10))} · set by ${t.set_by === 'claude' ? 'your coach' : esc(t.set_by)}${t.reverted_at ? ' · undone' : ''}${t.reason ? `<br>${esc(t.reason)}` : ''}</span></span>${t === live ? '<button class="link fit" data-action="revert">Undo</button>' : ''}</div>`).join('')}</div></div></div></section>` : ''}`;
+  }
+  if (name === 'delete') {
+    const ok = state.deleteText === 'DELETE';
+    return `${head('Delete account', 'Your account, your data and your photos are deleted for good, and Claude loses access. This cannot be undone.')}
+      <label>Type DELETE to confirm<input id="delete-confirm" autocomplete="off" autocapitalize="characters" value="${esc(state.deleteText || '')}"></label>
+      <button class="go" data-action="delete-account" ${ok ? '' : 'disabled'}>Delete my account</button>`;
   }
   if (name === 'claude') {
     const url = `${location.origin}/mcp`;
@@ -978,8 +1008,11 @@ document.addEventListener('submit', (e) => {
   const form = e.target;
   const v = values(form);
   if (form.id === 'auth') {
-    api('POST', form.dataset.mode === 'signup' ? '/api/signup' : '/api/login', v)
-      .then(() => { state.authError = ''; return load(); })
+    const mode = form.dataset.mode;
+    const call = mode === 'forgot' ? api('POST', '/api/password/forgot', v).then(() => { state.forgotSent = true; })
+      : mode === 'reset' ? api('POST', '/api/password/reset', { token: state.resetToken, password: v.password }).then(() => { state.resetToken = null; history.replaceState(null, '', location.pathname); state.authMode = 'login'; })
+      : api('POST', mode === 'signup' ? '/api/signup' : '/api/login', v).then(() => { state.authMode = 'login'; });
+    call.then(() => { state.authError = ''; return mode === 'forgot' ? render() : load(); })
       .catch((err) => { state.authError = err.message; render(); });
   } else if (form.id === 'intro') {
     const s = state.intro;
@@ -1202,6 +1235,13 @@ async function act(el) {
   }
 
   // You: pages and choices
+  if (a === 'auth-mode') { state.authMode = el.dataset.value; state.authError = ''; state.forgotSent = false; return render(); }
+  if (a === 'delete-account') {
+    if (!armed(el, 'Tap again to delete everything')) return;
+    try { await api('POST', '/api/account/delete', { confirm: 'DELETE' }); } catch (e) { return fail(e); }
+    state.view = 'tabs'; state.sub = null; state.authMode = 'login'; state.deleteText = '';
+    return load();
+  }
   if (a === 'sub') {
     const from = state.sub ? state.subFrom : state.tab;
     return move(() => { state.subFrom = from; state.sub = el.dataset.value; state.saved = null; render(); window.scrollTo(0, 0); load().catch(fail); }, 'push');
@@ -1260,6 +1300,22 @@ document.addEventListener('input', (e) => {
   state.bodyView = 'goal';
   state.bodyShown = 'goal';
 });
+
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'delete-confirm') return;
+  state.deleteText = e.target.value.trim();
+  const b = document.querySelector('[data-action="delete-account"]');
+  if (b) b.disabled = state.deleteText !== 'DELETE';
+});
+
+// Links in from email and from Apple land here with a query string.
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('reset')) { state.resetToken = q.get('reset'); state.authMode = 'reset'; }
+  const msg = { apple: "Apple sign-in didn't finish. Try again.", apple_email_taken: 'That email already has an account. Sign in with your password, then try Apple again.' }[q.get('auth_error')];
+  if (msg) state.authError = msg;
+  if (msg) history.replaceState(null, '', location.pathname);
+}
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
