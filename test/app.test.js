@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import worker from '../worker/index.js';
 import { resetSchemaCache } from '../worker/schema.js';
 import { resetKeyCache } from '../worker/auth.js';
@@ -595,12 +595,15 @@ test('password reset by email', async () => {
   assert.equal(a.env.MAILER.sent.length, 1);
   assert.equal(a.env.MAILER.sent[0].to, 'me@example.com');
   const token = a.env.MAILER.sent[0].text.match(/\/\?reset=([\w-]+)/)[1];
+  await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
+  const otherToken = a.env.MAILER.sent[1].text.match(/\/\?reset=([\w-]+)/)[1];
   assert.ok(a.env.MAILER.sent[0].text.includes(`${ORIGIN}/?reset=${token}`));
 
   assert.equal((await a.call('POST', '/api/password/reset', { token, password: 'short' })).status, 400);
   const reset = await a.call('POST', '/api/password/reset', { token, password: 'a brand new password' });
   assert.equal(reset.status, 200);
   assert.equal(reset.data.user.email, 'me@example.com');
+  assert.equal((await a.call('GET', '/api/state')).data.signed_in, true, 'the fresh cookie works straight away');
   a.signOut();
   assert.equal((await a.call('GET', '/api/state', undefined, { Cookie: oldCookie })).data.signed_in, false);
   assert.equal((await a.call('POST', '/api/login', { email: 'me@example.com', password: 'correct horse battery' })).status, 401);
@@ -608,6 +611,16 @@ test('password reset by email', async () => {
   assert.equal((await a.call('GET', '/api/state')).data.signed_in, true);
 
   assert.equal((await a.call('POST', '/api/password/reset', { token, password: 'yet another password' })).status, 400);
+  assert.equal((await a.call('POST', '/api/password/reset', { token: otherToken, password: 'yet another password' })).status, 400, 'other unused links die too');
+
+  // A cookie from before session_gen existed (no gen) still works while the user's session_gen is 0.
+  const legacy = app();
+  await legacy.call('POST', '/api/signup', { email: 'old@example.com', password: 'correct horse battery' });
+  const payload = Buffer.from(JSON.stringify({ uid: (await legacy.env.DB.prepare(`SELECT id FROM users`).first()).id, exp: Date.now() + 100000 })).toString('base64url');
+  const key = await legacy.env.DB.prepare(`SELECT value FROM meta WHERE key = 'session_key'`).first();
+  const sig = createHmac('sha256', key.value).update(payload).digest('base64url');
+  legacy.signOut();
+  assert.equal((await legacy.call('GET', '/api/state', undefined, { Cookie: `afo_session=${payload}.${sig}` })).data.signed_in, true);
 
   await a.call('POST', '/api/password/forgot', { email: 'me@example.com' });
   const second = a.env.MAILER.sent.at(-1).text.match(/\/\?reset=([\w-]+)/)[1];

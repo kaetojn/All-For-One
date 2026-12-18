@@ -76,7 +76,8 @@ export async function checkPassword(db, email, password) {
 }
 
 export async function sessionCookie(db, userId) {
-  const payload = b64url(enc.encode(JSON.stringify({ uid: userId, iat: Date.now(), exp: Date.now() + SESSION_DAYS * 86400000 })));
+  const row = await db.prepare(`SELECT session_gen FROM users WHERE id = ?`).bind(userId).first();
+  const payload = b64url(enc.encode(JSON.stringify({ uid: userId, gen: row ? row.session_gen : 0, exp: Date.now() + SESSION_DAYS * 86400000 })));
   const token = `${payload}.${await sign(db, payload)}`;
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 }
@@ -91,8 +92,8 @@ export async function sessionUser(db, request) {
   let data;
   try { data = JSON.parse(new TextDecoder().decode(fromB64url(payload))); } catch { return null; }
   if (!data.uid || data.exp < Date.now()) return null;
-  const user = await db.prepare(`SELECT id, email, pass_changed_at FROM users WHERE id = ?`).bind(data.uid).first();
-  if (!user || (data.iat || 0) <= user.pass_changed_at) return null;
+  const user = await db.prepare(`SELECT id, email, session_gen FROM users WHERE id = ?`).bind(data.uid).first();
+  if (!user || (data.gen || 0) !== user.session_gen) return null;
   return { id: user.id, email: user.email };
 }
 
@@ -127,18 +128,18 @@ export async function requestReset(db, env, email, origin) {
 }
 
 export async function resetPassword(db, token, password) {
-  const expired = new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
-  const row = await db.prepare(`SELECT token_hash, user_id FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`).bind(await sha256(String(token || '')), Date.now()).first();
-  if (!row) throw expired;
   checkNewPassword(password);
-  const salt = randomToken(16);
-  // Taken before the slow hash, so the fresh cookie issued afterwards is always later than this.
   const now = Date.now();
+  // Claim the token in one statement so two requests can't both use it.
+  const claimed = await db.prepare(`UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id`).bind(now, await sha256(String(token || '')), now).first();
+  if (!claimed) throw new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
+  const salt = randomToken(16);
+  // Bumping session_gen signs out every session issued before the reset.
   await db.batch([
-    db.prepare(`UPDATE users SET pass_hash = ?, salt = ?, pass_changed_at = ? WHERE id = ?`).bind(await hashPassword(password, salt), salt, now, row.user_id),
-    db.prepare(`UPDATE password_resets SET used_at = ? WHERE token_hash = ?`).bind(now, row.token_hash),
+    db.prepare(`UPDATE users SET pass_hash = ?, salt = ?, session_gen = session_gen + 1 WHERE id = ?`).bind(await hashPassword(password, salt), salt, claimed.user_id),
+    db.prepare(`UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL`).bind(now, claimed.user_id),
   ]);
-  return db.prepare(`SELECT id, email FROM users WHERE id = ?`).bind(row.user_id).first();
+  return db.prepare(`SELECT id, email FROM users WHERE id = ?`).bind(claimed.user_id).first();
 }
 
 export class HttpError extends Error {

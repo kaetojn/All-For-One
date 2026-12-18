@@ -72,6 +72,9 @@ export const MIGRATIONS = [
     `CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER)`,
     `ALTER TABLE users ADD COLUMN pass_changed_at INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    `ALTER TABLE users ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 let ready = null;
