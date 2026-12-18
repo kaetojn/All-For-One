@@ -10,7 +10,7 @@ Installed as a home-screen PWA on iPhone (`display: standalone`, `viewport-fit=c
 
 ## Users
 
-One person: the owner. The first sign-up claims the app and sign-up closes, and the owner has confirmed it is built for themself alone. Design for their habits, their gym and their kitchen, not for a general audience or for other self-hosters.
+Anyone who wants a simple diet and fitness tracker. The app is free and public: sign-up is open (email and password, or Sign in with Apple), and each person has their own account. Design for ordinary habits at home, at the gym and in the kitchen. People who connect their own Claude get a coach; everyone else still gets a full tracker.
 
 They use it in three situations:
 
@@ -20,7 +20,7 @@ They use it in three situations:
 
 ## Product Purpose
 
-A personal diet and fitness tracker with Claude as the coach. The app does the logging and shows the results; Claude, through the connector, reads the data, reviews it, and adjusts the workout plan, calorie target and meal plan, leaving notes the owner reads in the app.
+A personal diet and fitness tracker with Claude as the coach. The app does the logging and shows the results; Claude, through the connector and on the user's own Claude plan, reads the data, reviews it, and adjusts the workout plan, calorie target and meal plan, leaving notes the user reads in the app. Without Claude connected, the app is a tracker and the AI sections are hidden.
 
 Success in a typical week:
 
@@ -29,24 +29,24 @@ Success in a typical week:
 
 ## Positioning
 
-A single-user tracker whose coach is the owner's own Claude. The app is the instrument panel and logbook; the thinking happens in Claude via the MCP connector at `/mcp`, and every change Claude makes arrives with a note the owner can read. No generic coaching engine, no social layer, no other users.
+A free, public tracker whose coach is the user's own Claude. The app is the instrument panel and logbook; the thinking happens in Claude via the MCP connector at `/mcp`, and every change Claude makes arrives with a note the user can read. No AI is paid for by the app, no ads or trackers, no generic coaching engine, no social layer.
 
 ## Operating Context
 
 - Mostly an iPhone home-screen app; desktop is not a regular context.
-- Workouts: a plan of ordered days built from the owner's equipment and target areas. One tap completes an exercise; values pre-fill from last time. After a workout: effort 1–10, a feeling, optional symptoms.
+- Workouts: a plan of ordered days built from the user's equipment and target areas. One tap completes an exercise; values pre-fill from last time. After a workout: effort 1–10, a feeling, optional symptoms.
 - First run: five questions (goal, level, time, equipment, basic numbers) builds a starter plan.
 - Everything is available from day one; depth opens on tap rather than on a schedule.
 - Claude reviews run as a recurring task through the connector and post a summary to the home screen.
-- Apple Health data arrives through an iPhone Shortcut posting to `/api/health/ingest`.
+- Apple Health: the Shortcut sync is gone. HealthKit arrives with the iOS app in phase 2.
 - Reminders: at most two a day, sent only when there is something to do.
 
 ## Capabilities and Constraints
 
 - **Stack:** one Cloudflare Worker serves the static web app (`public/`, no build step, no dependencies), the API, OAuth and the MCP connector. D1 database, R2 for photos. Node 22+ for tests and the local preview (`node scripts/dev-server.js`, port 8787).
-- **Tracking:** weight, tape measurements, daily food check, body fat by the US Navy method, goal and calorie target. An aggressive pace gets a warning and a safer alternative; the owner chooses.
-- **Body figure:** pre-drawn pencil figures (front, side, back) picked by body fat and build, with a projected goal shape the owner can fine-tune.
-- **Photos:** private progress and meal photos; instant estimates only when `ANTHROPIC_API_KEY` is set.
+- **Tracking:** weight, tape measurements, daily food check, body fat by the US Navy method, goal and calorie target. An aggressive pace gets a warning and a safer alternative; the user chooses.
+- **Body figure:** pre-drawn pencil figures (front, side, back) picked by body fat and build, with a projected goal shape the user can fine-tune.
+- **Photos:** progress photos are stored privately until the user deletes them. Body photos wait in storage until Claude reads them, then only the estimate is kept. With an optional Anthropic API key stored only in the user's browser, the browser sends the photo straight to Anthropic and only the result is saved. Privacy page at `/privacy.html`.
 - **Food:** store, budget, household and dietary needs; weekly meal plan and shopping list written by Claude; a price list Claude fills in (starts empty).
 - **Health safety:** conditions and post-workout symptoms are recorded; warning signs produce a clear stop message (`alert`) distinct from ordinary advice (`notice`). This must stay unmistakable.
 - **Units:** metric or imperial, chosen at first run.
@@ -63,7 +63,7 @@ A single-user tracker whose coach is the owner's own Claude. The app is the inst
 
 - Exercise photos and data: `public/exercises/` (public domain, Free Exercise DB; credit kept in README).
 - App icon: `public/icon.svg`.
-- No testimonials, users, or metrics exist; it is a personal app and none should be invented.
+- No testimonials, users, or metrics exist and none should be invented.
 
 ## Product Principles
 

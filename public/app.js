@@ -815,6 +815,7 @@ function youScreen() {
     </div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
+      <a class="rowlink" href="/privacy.html"><span>Privacy</span></a>
       ${rowlink('data-action="sub" data-value="delete"', 'Delete account', '')}
     </div>
     <p class="group-note">Exercise photos are from the public-domain Free Exercise DB.</p></section>`;
