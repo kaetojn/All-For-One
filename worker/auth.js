@@ -92,7 +92,7 @@ export async function sessionUser(db, request) {
   try { data = JSON.parse(new TextDecoder().decode(fromB64url(payload))); } catch { return null; }
   if (!data.uid || data.exp < Date.now()) return null;
   const user = await db.prepare(`SELECT id, email, pass_changed_at FROM users WHERE id = ?`).bind(data.uid).first();
-  if (!user || (data.iat || 0) < user.pass_changed_at) return null;
+  if (!user || (data.iat || 0) <= user.pass_changed_at) return null;
   return { id: user.id, email: user.email };
 }
 
@@ -132,6 +132,7 @@ export async function resetPassword(db, token, password) {
   if (!row) throw expired;
   checkNewPassword(password);
   const salt = randomToken(16);
+  // Taken before the slow hash, so the fresh cookie issued afterwards is always later than this.
   const now = Date.now();
   await db.batch([
     db.prepare(`UPDATE users SET pass_hash = ?, salt = ?, pass_changed_at = ? WHERE id = ?`).bind(await hashPassword(password, salt), salt, now, row.user_id),
