@@ -622,3 +622,92 @@ test('password reset by email', async () => {
     assert.deepEqual(failing.data, none.data);
   } finally { console.error = realConsoleError; }
 });
+
+test('every table that holds user data is covered by deletion', async () => {
+  const { USER_TABLES } = await import('../worker/account.js');
+  const a = app();
+  await a.call('GET', '/api/state'); // runs the migrations
+  const tables = (await a.env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()).results.map((r) => r.name);
+  const holding = [];
+  for (const name of tables) {
+    const cols = (await a.env.DB.prepare(`PRAGMA table_info(${name})`).all()).results.map((c) => c.name);
+    if (cols.includes('user_id')) holding.push(name);
+  }
+  assert.deepEqual([...USER_TABLES].sort(), holding.sort());
+});
+
+test('deleting an account removes everything of theirs and nothing of anyone else\'s', async () => {
+  const { USER_TABLES } = await import('../worker/account.js');
+  const { generateKeyPairSync } = await import('node:crypto');
+  const revoked = [];
+  const a = app({
+    APPLE_SERVICES_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM123456', APPLE_KEY_ID: 'KEY1234567',
+    APPLE_PRIVATE_KEY: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    APPLE_FETCH: async (url, init) => { revoked.push(String(url)); return new Response('', { status: 500 }); },
+  });
+  const db = a.env.DB;
+  // A fake R2 whose list() pages two keys at a time, with stable cursors like the real one.
+  const files = new Map();
+  a.env.PHOTOS = {
+    put: async (k, v) => files.set(k, v),
+    delete: async (k) => files.delete(k),
+    list: async ({ prefix, cursor }) => {
+      const keys = [...files.keys()].filter((k) => k.startsWith(prefix) && (!cursor || k > cursor)).sort();
+      const page = keys.slice(0, 2);
+      const truncated = keys.length > 2;
+      const last = page[page.length - 1];
+      return { objects: page.map((key) => ({ key })), truncated, cursor: truncated ? last : undefined };
+    },
+  };
+  await a.call('POST', '/api/signup', { email: 'a@example.com', password: 'correct horse battery' });
+  const oldCookie = [...a.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  const uidA = (await db.prepare(`SELECT id FROM users WHERE email = 'a@example.com'`).first()).id;
+  await a.call('POST', '/api/onboarding', ANSWERS);
+  assert.equal((await a.call('POST', '/api/weight', { kg: 80 })).status, 200);
+  assert.equal((await a.call('POST', '/api/day', { calories: 2000, protein_g: 120 })).status, 200);
+  const photos = await import('../worker/photos.js');
+  for (let i = 0; i < 3; i++) await photos.upload(db, a.env, uidA, new Request('https://app.test/api/photos?kind=body&pose=front', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: new Uint8Array(10) }));
+  const wid = 'w-a';
+  await db.prepare(`INSERT INTO workouts (id, user_id, date, status, started_at, finished_at) VALUES (?, ?, '2026-01-01', 'done', 'x', 'y')`).bind(wid, uidA).run();
+  await db.prepare(`INSERT INTO workout_items (workout_id, position, exercise_id) VALUES (?, 0, 'squat')`).bind(wid).run();
+  await db.prepare(`INSERT INTO user_prices (user_id, chain, item, unit, price, as_of) VALUES (?, 'Metro', 'eggs', 'dozen', 4, '2026-01-01')`).bind(uidA).run();
+  await db.prepare(`INSERT INTO apple_accounts (sub, user_id, refresh_token, created_at) VALUES ('sub-a', ?, 'rt-a', 'x')`).bind(uidA).run();
+  const { reg, verifier, params } = await connect(a);
+  const ok = await a.call('POST', '/oauth/authorize', new URLSearchParams({ ...params, decision: 'allow' }));
+  const code = new URL(ok.headers.get('Location')).searchParams.get('code');
+  const tokens = await a.call('POST', '/oauth/token', new URLSearchParams({ grant_type: 'authorization_code', code, client_id: params.client_id, redirect_uri: params.redirect_uri, code_verifier: verifier }));
+  const bearer = { Authorization: `Bearer ${tokens.data.access_token}` };
+  const ping = () => a.call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, bearer);
+  assert.equal((await ping()).status, 200);
+  assert.ok(files.size >= 3);
+  await files.set('someone-else/body/x', 1);
+
+  a.signOut();
+  await a.call('POST', '/api/signup', { email: 'b@example.com', password: 'another password' });
+  assert.equal((await a.call('POST', '/api/weight', { kg: 70 })).status, 200);
+  const uidB = (await db.prepare(`SELECT id FROM users WHERE email = 'b@example.com'`).first()).id;
+  a.signOut();
+
+  const asA = (method, path, body) => a.call(method, path, body, { Cookie: oldCookie });
+  assert.equal((await asA('POST', '/api/account/delete', { confirm: 'nope' })).status, 400);
+  assert.equal((await asA('POST', '/api/account/delete', {})).data.error, 'Type DELETE to confirm.');
+  assert.equal((await asA('GET', '/api/state')).data.signed_in, true);
+
+  const errors = console.error; const logged = []; console.error = (...m) => logged.push(m);
+  let res;
+  try { res = await asA('POST', '/api/account/delete', { confirm: 'DELETE' }); } finally { console.error = errors; }
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.data, { ok: true });
+  assert.match(res.headers.get('Set-Cookie'), /Max-Age=0/);
+  assert.equal(revoked.length, 1);
+  assert.equal(logged.length, 1); // Apple refused the revoke: logged, not fatal
+
+  for (const t of USER_TABLES) assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).bind(uidA).first()).n, 0, t);
+  assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM workout_items WHERE workout_id = ?`).bind(wid).first()).n, 0);
+  assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id = ?`).bind(uidA).first()).n, 0);
+  assert.deepEqual([...files.keys()], ['someone-else/body/x']);
+  assert.equal((await a.call('GET', '/api/state', undefined, { Cookie: oldCookie })).data.signed_in, false);
+  assert.equal((await ping()).status, 401);
+  assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM weights WHERE user_id = ?`).bind(uidB).first()).n, 1);
+  assert.equal((await a.call('POST', '/api/signup', { email: 'a@example.com', password: 'correct horse battery' })).status, 201);
+});

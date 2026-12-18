@@ -14,6 +14,7 @@ import { ensureSchema } from './schema.js';
 import { HttpError, signUp, checkPassword, requestReset, resetPassword, sessionCookie, clearCookie, sessionUser } from './auth.js';
 import * as oauth from './oauth.js';
 import * as apple from './apple.js';
+import { deleteAccount } from './account.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
 import * as workouts from './workouts.js';
@@ -106,6 +107,11 @@ async function api(db, request, path, env) {
   const uid = user.id;
 
   if (path === '/api/claude/disconnect' && method === 'POST') { await oauth.disconnect(db, uid); return json({ claude: { connected: false } }); }
+  if (path === '/api/account/delete' && method === 'POST') {
+    if (body.confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm.');
+    await deleteAccount(db, env, uid, env.APPLE_FETCH || fetch);
+    return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });
+  }
   if (path === '/api/profile' && method === 'PUT') return json(await store.updateProfile(db, uid, body));
   if (path === '/api/goal' && method === 'PUT') return json(await store.setGoal(db, uid, body));
   if (path === '/api/weight' && method === 'POST') return json(await store.logWeight(db, uid, body));
