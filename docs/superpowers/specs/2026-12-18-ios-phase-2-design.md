@@ -85,6 +85,7 @@ worker/                   new Health sync endpoint, native Apple sign-in, outsid
   - `health.connect` asks for Health permission, then syncs.
   - `health.sync` syncs now.
   - `health.status` answers whether Health is connected.
+  - `health.reset` forgets the Health connection and sync state. The page sends it, with `reminders.set([])`, whenever it loads signed out.
   - `reminders.set(times)` and `reminders.loggedToday()`.
   - `key.set(value | null)`.
   - `apple.signIn` returns the identity token and nonce.
@@ -166,7 +167,8 @@ These are requirements, not nice-to-haves.
    - **Callers stay synchronous:** `keyStore.get` is unchanged for its callers.
 2. **Matching outside workouts.**
    - **Recomputed on every sync,** and again when an in-app workout is finished or discarded. Nothing is frozen.
-   - **What counts as overlap:** any overlap in time. An unfinished in-app session counts as running until now.
+   - **What counts as overlap:** any overlap in time. An unfinished in-app session counts as running until now. For matching, an in-app session never spans more than 4 hours from its start, so one left open for days doesn't swallow later workouts.
+   - **The window:** matching looks at the last 9 days. Anything that started before then keeps its match and calories.
    - **One match each way:**
      - An outside workout matches at most one in-app workout: the one it overlaps most.
      - One in-app workout can absorb several outside workouts, for example a Watch recording split in two. Their energy is summed into its `kcal`.
