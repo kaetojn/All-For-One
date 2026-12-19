@@ -1,5 +1,6 @@
 import { drawSketch } from '/sketch.js';
 import { keyStore, keyProblem, estimatePhoto } from '/estimate.js';
+import { native, newNonce, sha256b64url } from '/native.js';
 import { pickFigure, figureLabel, figureStrip, mountFigure } from '/figures.js';
 // All For One web app. No build step and no dependencies: this file is served as written.
 // The server stores metric values; this file converts for display when the profile says imperial.
@@ -110,6 +111,9 @@ async function api(method, path, body) {
   return data;
 }
 
+// Tells the iPhone app something was logged today, so it can skip the rest of today's reminders. Passes its argument through.
+const loggedToday = (out) => { try { native?.post('reminders.loggedToday'); } catch { /* the app is not listening */ } return out; };
+
 let toastTimer;
 // A short message near the thumb. With `undo` it carries an Undo button and stays longer.
 function toast(message, undo, bad) {
@@ -217,7 +221,7 @@ function authScreen() {
   } else {
     const signup = mode === 'signup';
     inner = `<div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${signup ? 'Create your account. It is free.' : 'Welcome back.'}</p></div>
-      ${state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
+      ${native ? (state.data.apple_native ? '<button type="button" class="go" data-action="apple-native">Continue with Apple</button>' : '') : state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
       ${err}<form id="auth" data-mode="${signup ? 'signup' : 'login'}">
         <label>Email<input name="email" type="email" autocomplete="username" required></label>
         <label>Password${signup ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 10 : 1}" required></label>
@@ -784,6 +788,7 @@ async function uploadPhoto(input) {
     const estimate = await estimatePhoto(key, kind, blob, kind === 'body' ? bodyContext(pose) : '');
     const saved = await api('POST', '/api/photos/estimate', { kind, pose: kind === 'body' ? pose : undefined, estimate });
     if (kind === 'meal') state.mealResult = saved;
+    loggedToday();
     await load();
     toast('Read straight away. Only the result is saved.');
     return;
@@ -794,6 +799,7 @@ async function uploadPhoto(input) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
   if (kind === 'meal') state.mealResult = data;
+  loggedToday();
   await load();
   toast(data.estimate ? 'Read and deleted. Result saved.' : data.kept ? 'Saved privately.' : 'Saved privately until your coach reads it, then deleted.');
 }
@@ -1026,7 +1032,7 @@ function subScreen() {
     return `${head('Reminders', 'At most two a day, and only when there is something to do: a workout waiting, or a food check not yet logged.')}
       <form id="nudges" class="stack"><div class="rows"><div class="pad"><div class="split"><label>Workout nudge<input type="time" name="t1" value="${p.nudge_times[0] || '17:30'}" required></label><label>Evening check<input type="time" name="t2" value="${p.nudge_times[1] || '21:00'}" required></label></div></div></div>
         <button class="go">${on ? 'Update times' : 'Turn on reminders'}</button>${on ? '<button type="button" data-action="nudges-off">Turn reminders off</button>' : ''}</form>
-      ${standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
+      ${native || standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
   }
   if (name === 'notes') {
     return `${head('Health notes', `Conditions and injuries ${ai().connector ? 'your coach should plan' : 'to plan'} around. This is not medical advice, and nothing here is shared outside your account.`)}
@@ -1040,7 +1046,14 @@ function subScreen() {
 
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+// Inside the iPhone app the phone schedules the reminders; there is no web push.
 async function enableReminders(times) {
+  if (native) {
+    await api('PUT', '/api/profile', { nudge_times: times });
+    const r = await native.call('reminders.set', { times });
+    if (!r || !r.granted) throw new Error('Notifications are off for All For One. Turn them on in Settings, then try again.');
+    return;
+  }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(standalone() ? 'This device does not support reminders.' : 'Add the app to your Home Screen first, then open it from there.');
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are turned off for this app. Allow them in Settings, then try again.');
   const reg = await navigator.serviceWorker.register('/sw.js');
@@ -1158,10 +1171,10 @@ document.addEventListener('submit', (e) => {
     save(() => api('POST', '/api/onboarding', { primary_goal: s.primary_goal, fitness_level: s.fitness_level, minutes: s.minutes, days_per_week: s.days_per_week, equipment: s.equipment, units: s.units, sex: v.sex, birth_year: Number(v.birth_year), height_cm: lIn(v.height), weight_kg: wIn(v.weight) }), 'Your first week is ready.');
   } else if (form.id === 'day') {
     stampToday();
-    save(() => api('POST', '/api/day', { calories: numOrNull(v.calories), protein_g: numOrNull(v.protein_g) }), streakLine('Logged.'));
+    save(() => api('POST', '/api/day', { calories: numOrNull(v.calories), protein_g: numOrNull(v.protein_g) }).then(loggedToday), streakLine('Logged.'));
   } else if (form.id === 'weight') {
     stampToday();
-    save(() => api('POST', '/api/weight', { kg: wIn(v.weight) }), streakLine('Weight logged.'));
+    save(() => api('POST', '/api/weight', { kg: wIn(v.weight) }).then(loggedToday), streakLine('Weight logged.'));
   } else if (form.id === 'measure') {
     const out = {};
     for (const s of SITES) if (v[s] !== '' && v[s] != null) out[s] = lIn(v[s]);
@@ -1283,7 +1296,7 @@ async function act(el) {
     if (!armed(el, 'Tap again to confirm you are cleared to train')) return;
     return save(() => api('PUT', '/api/profile', { stop_cleared: true }), 'Cleared. Ease back in and stop if it returns.');
   }
-  if (a === 'met') { stampToday(); return save(() => api('POST', '/api/day', { target_met: el.dataset.value === '1' }), el.dataset.value === '1' ? streakLine('On target.') : 'Logged. Tomorrow is a fresh start.'); }
+  if (a === 'met') { stampToday(); return save(() => api('POST', '/api/day', { target_met: el.dataset.value === '1' }).then(loggedToday), el.dataset.value === '1' ? streakLine('On target.') : 'Logged. Tomorrow is a fresh start.'); }
 
   // Workout
   if (a === 'start') {
@@ -1357,6 +1370,7 @@ async function act(el) {
       await itemQueue;
       state.result = await api('POST', `/api/workout/${state.session.id}/finish`, body);
       state.session = null;
+      loggedToday();
     } finally { state.finishing = false; }
     state.data = await api('GET', '/api/state');
     return go('celebrate');
@@ -1375,11 +1389,11 @@ async function act(el) {
     const log = state.data.today_log || {};
     state.mealResult = null;
     stampToday();
-    return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }), 'Added to today.');
+    return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }).then(loggedToday), 'Added to today.');
   }
   if (a === 'clear-meal') { state.mealResult = null; return render(); }
   if (a === 'key-remove') { keyStore.set(null); toast('Key removed from this browser.'); return render(); }
-  if (a === 'nudges-off') return save(() => api('PUT', '/api/profile', { nudge_times: [] }), 'Reminders are off.');
+  if (a === 'nudges-off') return save(async () => { await api('PUT', '/api/profile', { nudge_times: [] }); if (native) await native.call('reminders.set', { times: [] }).catch(() => {}); }, 'Reminders are off.');
   if (a === 'claude-disconnect') { if (!armed(el, 'Tap again to disconnect')) return; await api('POST', '/api/claude/disconnect', {}); state.sub = null; toast('Claude disconnected.'); return load(); }
   if (a === 'del-condition') {
     const before = state.data.profile.conditions;
@@ -1426,6 +1440,22 @@ async function act(el) {
     return toast('Entry deleted.', () => api('POST', '/api/weight', { kg: Number(kg), date }));
   }
   if (a === 'copy') return navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied.'), () => toast('Copy failed. Select the text and copy it by hand.', null, true));
+  if (a === 'apple-native') {
+    if (el.disabled) return;
+    el.disabled = true;
+    try {
+      const nonce = newNonce();
+      const { id_token, code } = await native.call('apple.signIn', { nonce: await sha256b64url(nonce) });
+      await api('POST', '/auth/apple/native', { id_token, code, nonce });
+      state.authError = null;
+      return await load();
+    } catch (e) {
+      el.disabled = false;
+      if (/cancel/i.test(String((e && e.message) || e))) return;
+      state.authError = e && e.offline ? e.message : e && e.message === 'apple_email_taken' ? 'That email already has an account. Sign in with your password, then try Apple again.' : "Apple sign-in didn't finish. Try again.";
+      return render();
+    }
+  }
   if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; keyStore.set(null); await api('POST', '/api/logout', {}); state.view = 'tabs'; state.sub = null; return load(); }
 }
 

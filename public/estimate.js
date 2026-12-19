@@ -1,8 +1,14 @@
 // Instant photo estimates with the user's own Anthropic API key. The key stays in this browser, the photo goes
 // straight from here to Anthropic, and only the resulting numbers are sent to the app's server.
 
+import { native } from '/native.js';
+
 const STORE = 'afo:anthropic-key';
-export const keyStore = {
+// Inside the iPhone app the key lives in the Keychain, never in the page's storage.
+export const keyStore = native ? {
+  get() { return native.key || null; },
+  set(key) { native.key = key || null; native.post('key.set', { key: key || null }); },
+} : {
   get() { try { return localStorage.getItem(STORE) || null; } catch { return null; } },
   set(key) { try { if (key) localStorage.setItem(STORE, key); else localStorage.removeItem(STORE); } catch { /* storage unavailable */ } },
 };

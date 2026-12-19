@@ -1,5 +1,6 @@
 // Local preview: runs the Worker in Node with an in-memory database. Data is lost when it stops.
-//   node test/dev-server.js   then open http://localhost:8787
+//   node scripts/dev-server.js [--fake-native] [--port <n>]   then open http://localhost:8787
+// --fake-native loads /dev-fake-native.js (a stand-in for the iPhone app's bridge) before app.js.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -7,6 +8,11 @@ import worker from '../worker/index.js';
 import { fakeD1 } from '../test/d1.js';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.bin': 'application/octet-stream', '.gz': 'application/gzip', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const argv = process.argv.slice(2);
+const fakeNative = argv.includes('--fake-native');
+const portArg = argv.indexOf('--port');
+const PORT = portArg >= 0 ? Number(argv[portArg + 1]) : 8787;
+if (!Number.isInteger(PORT) || PORT < 1) throw new Error('--port needs a number');
 const root = join(import.meta.dirname, '..', 'public');
 const files = new Map();
 const env = {
@@ -24,8 +30,11 @@ const env = {
       // Like Cloudflare: /privacy serves privacy.html; any other path without an extension is the app.
       if (path !== '/' && !extname(path)) path = await readFile(join(root, `${path}.html`)).then(() => `${path}.html`, () => '/index.html');
       if (path === '/') path = '/index.html';
-      try { return new Response(await readFile(join(root, path)), { headers: { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' } }); }
-      catch { return new Response('Not found', { status: 404 }); }
+      try {
+        let body = await readFile(join(root, path));
+        if (fakeNative && path === '/index.html') body = body.toString().replace('<script type="module" src="/app.js">', '<script src="/dev-fake-native.js"></script>\n<script type="module" src="/app.js">');
+        return new Response(body, { headers: { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' } });
+      } catch { return new Response('Not found', { status: 404 }); }
     },
   },
 };
@@ -33,8 +42,8 @@ const env = {
 createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  const request = new Request(`http://localhost:8787${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
+  const request = new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
   const response = await worker.fetch(request, env);
   res.writeHead(response.status, Object.fromEntries(response.headers));
   res.end(Buffer.from(await response.arrayBuffer()));
-}).listen(8787, () => console.log('http://localhost:8787'));
+}).listen(PORT, () => console.log(`http://localhost:${PORT}`));
