@@ -1,6 +1,7 @@
 import SafariServices
 import SwiftUI
 import UIKit
+import UserNotifications
 import WebKit
 import os
 
@@ -41,6 +42,8 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
     let site: URL
     let bridge: Bridge
     let health: HealthCoordinator
+    let reminders: Reminders
+    let appleSignIn = AppleSignIn()
     let webView: WKWebView
     private let policy: NavigationPolicy
     private let log = Logger(subsystem: "com.kaetojn.allforone", category: "web")
@@ -51,6 +54,9 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         self.bridge = Bridge(site: site, keyStore: keyStore)
         let healthKit = HealthKitReader()
         self.health = HealthCoordinator(bridge: bridge, reader: healthKit, access: healthKit)
+        self.reminders = Reminders(center: UNUserNotificationCenter.current())
+        reminders.register(on: bridge)
+        appleSignIn.register(on: bridge)
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -80,7 +86,11 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         bridge.evaluate = { [weak webView] js in
             webView?.evaluateJavaScript(js, in: nil, in: .page) { _ in }
         }
-        if !AppConfig.isRunningTests { health.observeForeground() }
+        if !AppConfig.isRunningTests {
+            health.observeForeground()
+            reminders.observeForeground()
+            Task { [reminders] in await reminders.topUp() }
+        }
     }
 
     func start() {
