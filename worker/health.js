@@ -78,11 +78,12 @@ export async function sync(db, uid, payload) {
   for (const u of deleted) statements.push(db.prepare(`DELETE FROM health_workouts WHERE user_id = ? AND uuid = ?`).bind(uid, u));
   statements.push(db.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(new Date().toISOString(), uid));
   await db.batch(statements);
+  // A separate round trip: a failure between the two self-heals on the next sync, finish or discard.
   await rematch(db, uid);
   return { ok: true, health: null };
 }
 
-const REMATCH_DAYS = 8;
+const REMATCH_DAYS = 9; // one shared cutoff for both sides, so a pair is never half loaded
 
 // Pairs each outside workout with the in-app workout it overlaps most (earlier start wins a tie), so one
 // session recorded twice counts once. An unfinished in-app workout runs until now. Looks at the last 8 days.
@@ -90,8 +91,8 @@ export async function rematch(db, uid) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - REMATCH_DAYS * DAY_MS).toISOString();
   const [outside, inApp] = await Promise.all([
-    db.prepare(`SELECT uuid, start, end, kcal, matched_workout_id FROM health_workouts WHERE user_id = ? AND start >= ?`).bind(uid, new Date(now.getTime() - (REMATCH_DAYS + 1) * DAY_MS).toISOString()).all(),
-    db.prepare(`SELECT id, started_at, finished_at, kcal FROM workouts WHERE user_id = ? AND status IN ('done', 'active') AND started_at >= ?`).bind(uid, cutoff).all(),
+    db.prepare(`SELECT uuid, start, end, kcal, matched_workout_id FROM health_workouts WHERE user_id = ? AND start >= ?`).bind(uid, cutoff).all(),
+    db.prepare(`SELECT id, started_at, finished_at, kcal FROM workouts WHERE user_id = ? AND (status = 'active' OR (status = 'done' AND finished_at >= ?))`).bind(uid, cutoff).all(),
   ]);
   const sessions = inApp.results.map((w) => ({ ...w, from: Date.parse(w.started_at), to: w.finished_at ? Date.parse(w.finished_at) : now.getTime(), sum: null }))
     .sort((a, b) => a.from - b.from);
