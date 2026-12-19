@@ -5,9 +5,10 @@ import os
 
 /// What the app remembers about Health between launches, in UserDefaults.
 ///
-/// The deletion anchor and the last-sync time are written as *pending* when a payload is built,
-/// and only become the real values when the page says the server accepted that payload,
-/// so a failed POST sends the same deletions again next time.
+/// The deletion anchor and the last-sync time are written as *pending*, with the payload's `sync_id`,
+/// when a payload is built. They only become the real values when the page says the server accepted
+/// that same payload, so a failed POST sends the same deletions again next time, and the answer to an
+/// older payload can't commit a newer one's anchor.
 final class HealthSyncStore {
     let defaults: UserDefaults
 
@@ -17,6 +18,7 @@ final class HealthSyncStore {
         static let anchor = "health.anchor"
         static let pendingAnchor = "health.pendingAnchor"
         static let pendingLastSync = "health.pendingLastSync"
+        static let pendingSyncID = "health.pendingSyncID"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -49,6 +51,12 @@ final class HealthSyncStore {
         get { defaults.object(forKey: Key.pendingLastSync) as? Date }
         set { defaults.set(newValue, forKey: Key.pendingLastSync) }
     }
+
+    /// The `sync_id` of the payload the pending values belong to.
+    var pendingSyncID: String? {
+        get { defaults.string(forKey: Key.pendingSyncID) }
+        set { defaults.set(newValue, forKey: Key.pendingSyncID) }
+    }
 }
 
 /// Builds the `POST /api/health/sync` payload from what Health holds.
@@ -57,7 +65,7 @@ final class HealthSyncStore {
 /// payload for one bad value: one odd sample must never break a sync.
 struct HealthSync {
     let store: HealthSyncStore
-    var calendar: Calendar = .current
+    var calendar: Calendar = .autoupdatingCurrent
 
     /// The server's limits.
     static let maxDays = 400, maxWeights = 400, maxWorkouts = 1000, maxDeleted = 1000
@@ -74,8 +82,8 @@ struct HealthSync {
         return calendar.startOfDay(for: start)
     }
 
-    /// The payload for everything from the window start to `now`. Records the new deletion anchor
-    /// and `now` as pending; `commit(at:)` makes them stick.
+    /// The payload for everything from the window start to `now`, with a fresh `sync_id`. Records the
+    /// new deletion anchor and `now` as pending under that ID; `commit(id:)` with the same ID makes them stick.
     func payload(now: Date, lastSync: Date?, reader: HealthReader) async throws -> [String: Any] {
         let from = windowStart(now: now, lastSync: lastSync)
         let days = try await reader.dailyTotals(from: from, to: now, calendar: calendar)
@@ -83,10 +91,13 @@ struct HealthSync {
         let workouts = try await reader.workouts(from: from, to: now)
         let (deleted, anchor) = try await reader.deletedWorkoutIDs(since: store.anchor)
 
+        let syncID = UUID().uuidString
         store.pendingAnchor = anchor
         store.pendingLastSync = now
+        store.pendingSyncID = syncID
 
         return [
+            "sync_id": syncID,
             "days": dayRows(days),
             "weights": weightRows(weights),
             "workouts": workoutRows(workouts),
@@ -94,13 +105,17 @@ struct HealthSync {
         ]
     }
 
-    /// The page says the server accepted a sync: the pending anchor and time become the real ones.
-    /// `at` (the server's time) is only used if no payload is pending.
-    func commit(at: Date?) {
+    /// The page says the server accepted the payload with `id`. If that is the pending payload, its anchor
+    /// and time become the real ones. An answer for an older payload (or none) changes nothing.
+    @discardableResult
+    func commit(id: String?) -> Bool {
+        guard let id, let pending = store.pendingSyncID, id == pending else { return false }
         if let anchor = store.pendingAnchor { store.anchor = anchor }
-        if let time = store.pendingLastSync ?? at { store.lastSync = time }
+        if let time = store.pendingLastSync { store.lastSync = time }
         store.pendingAnchor = nil
         store.pendingLastSync = nil
+        store.pendingSyncID = nil
+        return true
     }
 
     // MARK: Rows
@@ -135,8 +150,10 @@ struct HealthSync {
     }
 
     private func workoutRows(_ samples: [WorkoutSample]) -> [[String: Any]] {
+        // Checked on the whole seconds that are sent: a workout inside one second would otherwise go out
+        // with `end == start`, and the server would refuse the whole payload.
         let good = samples.filter { w in
-            let length = w.end.timeIntervalSince(w.start)
+            let length = w.end.timeIntervalSince1970.rounded(.down) - w.start.timeIntervalSince1970.rounded(.down)
             return !w.uuid.isEmpty && w.uuid.count <= 100 && length > 0 && length <= Self.maxWorkoutLength
         }
         return good.sorted { $0.start < $1.start }.suffix(Self.maxWorkouts).map { w in
@@ -169,19 +186,24 @@ struct HealthSync {
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
-    /// ISO 8601 in UTC with a `Z`, to the second.
-    static func isoString(_ date: Date) -> String {
+    private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         f.timeZone = TimeZone(identifier: "UTC")
-        return f.string(from: date)
+        return f
+    }()
+
+    /// ISO 8601 in UTC with a `Z`, to the second (fractions are dropped, i.e. rounded down).
+    static func isoString(_ date: Date) -> String {
+        iso.string(from: date)
     }
 }
 
-/// Connects Health to the page: answers `health.status`, `health.connect` and `health.synced`,
-/// and sends the `afo-health` event after connecting, once the page has first loaded, and on each
-/// return to the foreground, while connected. The page posts it with the session cookie (or drops it
-/// when signed out; the app can't tell, so it sends regardless).
+/// Connects Health to the page: answers `health.status`, `health.connect`, `health.synced` and `health.ready`,
+/// and sends the `afo-health` event after connecting, when the page says it has loaded signed in
+/// (`health.ready`), and on each return to the foreground once the page has loaded, while connected.
+/// The page posts it with the session cookie (or drops it when signed out; the app can't always tell,
+/// so a foreground sends regardless).
 @MainActor
 final class HealthCoordinator {
     private let bridge: Bridge
@@ -199,7 +221,7 @@ final class HealthCoordinator {
     private(set) var emitTask: Task<Void, Never>?
 
     init(bridge: Bridge, reader: HealthReader, access: HealthAccess, store: HealthSyncStore = HealthSyncStore(),
-         calendar: Calendar = .current, now: @escaping () -> Date = Date.init, debounce: TimeInterval = 1) {
+         calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init, debounce: TimeInterval = 1) {
         self.bridge = bridge
         self.reader = reader
         self.access = access
@@ -218,9 +240,11 @@ final class HealthCoordinator {
             return ["connected": await self.connect()]
         }
         bridge.handle("health.synced") { [weak self] args in
-            guard let self else { return nil }
-            let at = (args["at"] as? String).flatMap { ISO8601DateFormatter.withFractions.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
-            self.sync.commit(at: at)
+            self?.sync.commit(id: args["id"] as? String)
+            return nil
+        }
+        bridge.handle("health.ready") { [weak self] _ in
+            self?.pageIsSignedIn()
             return nil
         }
     }
@@ -233,13 +257,15 @@ final class HealthCoordinator {
         }
     }
 
-    /// The page finished loading. Only the first load sends: later loads are the same session.
-    /// It waits a little longer than a foreground does, because the page drops the event until its
-    /// first `GET /api/state` has answered.
+    /// The page finished loading. Nothing is sent before this; the page asks with `health.ready`
+    /// once it has loaded signed in (the event is dropped until then).
     func pageDidFinish() {
-        guard !pageReady else { return }
         pageReady = true
-        schedule(after: debounce * 2)
+    }
+
+    /// The page has loaded signed in (the first load, or a sign-in later on).
+    func pageIsSignedIn() {
+        schedule(pageIsUp: true)
     }
 
     func appWillEnterForeground() {
@@ -281,10 +307,3 @@ final class HealthCoordinator {
     }
 }
 
-private extension ISO8601DateFormatter {
-    static let withFractions: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-}

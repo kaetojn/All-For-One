@@ -170,9 +170,14 @@ function armed(el, prompt) {
   return false;
 }
 
+// Whether the last load was signed in, so the iPhone app hears once per sign-in that the page can post Health data.
+let healthReadySent = false;
+
 async function load() {
   state.data = await api('GET', '/api/state');
   const d = state.data;
+  if (d.signed_in && !healthReadySent) { try { native?.post('health.ready'); } catch { /* the app is not listening */ } }
+  healthReadySent = !!d.signed_in;
   // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
   // A key belongs to whoever saved it: signed out (even by an expired session) means it goes.
   if (!d.signed_in) keyStore.set(null);
@@ -1593,7 +1598,7 @@ window.addEventListener('afo-health', async (e) => {
   if (!state.data || !state.data.signed_in) return;
   try {
     const { health } = await api('POST', '/api/health/sync', e.detail || {});
-    try { native?.post('health.synced', { at: health?.synced_at }); } catch { /* the app is not listening */ }
+    try { native?.post('health.synced', { at: health?.synced_at, id: e.detail?.sync_id }); } catch { /* the app is not listening */ }
     state.data.health = health;
     render();
     await load(); // outside workouts change the week's count, the card and the history

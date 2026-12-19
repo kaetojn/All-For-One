@@ -240,6 +240,35 @@ final class HealthSyncTests: XCTestCase {
         XCTAssertNil(workouts[0]["kcal"], "a negative kcal is left out, the workout is kept")
     }
 
+    func testAWorkoutInsideOneSecondIsDroppedAndTheRestKept() async throws {
+        let second = HealthFixture.iso("2026-12-17T10:00:00Z").timeIntervalSince1970
+        reader.workoutSamples = [
+            WorkoutSample(uuid: "blip", type: .running, start: Date(timeIntervalSince1970: second + 0.2), end: Date(timeIntervalSince1970: second + 0.8), kcal: 1),
+            // 24 h and 0.5 s of real time, but exactly 24 h in the whole seconds sent: kept.
+            WorkoutSample(uuid: "day", type: .hiking, start: Date(timeIntervalSince1970: second + 0.9), end: Date(timeIntervalSince1970: second + 86400.4), kcal: 1),
+            // Under 24 h of real time, but over 24 h in the whole seconds sent: dropped.
+            WorkoutSample(uuid: "over", type: .hiking, start: Date(timeIntervalSince1970: second + 0.9), end: Date(timeIntervalSince1970: second + 86401.1), kcal: 1),
+            WorkoutSample(uuid: "walk", type: .walking, start: Date(timeIntervalSince1970: second + 0.5), end: Date(timeIntervalSince1970: second + 1.1), kcal: 1),
+        ]
+        reader.days = [DayTotals(day: HealthFixture.local(2026, 12, 17), steps: 10, activeKcal: nil, exerciseMinutes: nil)]
+        let p = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        let workouts = p["workouts"] as! [[String: Any]]
+        XCTAssertEqual(Set(workouts.compactMap { $0["uuid"] as? String }), ["day", "walk"])
+        for w in workouts {
+            XCTAssertLessThan(w["start"] as! String, w["end"] as! String)
+        }
+        XCTAssertEqual((p["days"] as? [Any])?.count, 1)
+    }
+
+    func testDatesAreGregorianWhateverThePhonesCalendar() {
+        let date = HealthFixture.local(2026, 12, 18, 23, 30)
+        for id in [Calendar.Identifier.buddhist, .japanese, .islamicUmmAlQura] {
+            var c = Calendar(identifier: id)
+            c.timeZone = HealthFixture.calendar.timeZone
+            XCTAssertEqual(HealthSync.dayString(date, calendar: c), "2026-12-18", "\(id)")
+        }
+    }
+
     func testWorkoutsAreCappedKeepingTheNewest() async throws {
         let base = HealthFixture.iso("2026-01-01T10:00:00Z")
         reader.workoutSamples = (0..<1100).map {
@@ -269,27 +298,49 @@ final class HealthSyncTests: XCTestCase {
 
     func testTheAnchorAndLastSyncAreOnlyCommittedWhenThePageSaysTheServerAcceptedIt() async throws {
         store.anchor = Data("anchor-1".utf8)
-        _ = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        let first = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        XCTAssertNotNil(first["sync_id"] as? String)
         XCTAssertEqual(store.anchor, Data("anchor-1".utf8))
         XCTAssertNil(store.lastSync)
         XCTAssertEqual(store.pendingAnchor, Data("anchor-2".utf8))
         XCTAssertEqual(store.pendingLastSync, now)
 
         // The POST failed: the next payload asks again from the old anchor, so the deletions are sent again.
-        _ = try await sync.payload(now: now.addingTimeInterval(60), lastSync: nil, reader: reader)
+        let second = try await sync.payload(now: now.addingTimeInterval(60), lastSync: nil, reader: reader)
         XCTAssertEqual(reader.anchorsAsked, [Data("anchor-1".utf8), Data("anchor-1".utf8)])
+        XCTAssertNotEqual(first["sync_id"] as? String, second["sync_id"] as? String)
 
-        sync.commit(at: HealthFixture.iso("2026-12-18T20:31:05Z"))
+        XCTAssertTrue(sync.commit(id: second["sync_id"] as? String))
         XCTAssertEqual(store.anchor, Data("anchor-2".utf8))
         XCTAssertEqual(store.lastSync, now.addingTimeInterval(60), "the last sync is when the data was read")
         XCTAssertNil(store.pendingAnchor)
         XCTAssertNil(store.pendingLastSync)
+        XCTAssertNil(store.pendingSyncID)
     }
 
-    func testCommittingWithNothingPendingUsesThePagesTime() {
-        let at = HealthFixture.iso("2026-12-18T20:31:05Z")
-        sync.commit(at: at)
-        XCTAssertEqual(store.lastSync, at)
+    func testAnAnswerForAnOlderPayloadIsIgnored() async throws {
+        store.anchor = Data("anchor-1".utf8)
+        let first = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        reader.nextAnchor = Data("anchor-3".utf8)
+        let second = try await sync.payload(now: now.addingTimeInterval(60), lastSync: nil, reader: reader)
+
+        // A's POST comes back after B was built: it must not commit B's anchor.
+        XCTAssertFalse(sync.commit(id: first["sync_id"] as? String))
+        XCTAssertEqual(store.anchor, Data("anchor-1".utf8))
+        XCTAssertNil(store.lastSync)
+        XCTAssertEqual(store.pendingAnchor, Data("anchor-3".utf8))
+
+        XCTAssertTrue(sync.commit(id: second["sync_id"] as? String))
+        XCTAssertEqual(store.anchor, Data("anchor-3".utf8))
+        XCTAssertEqual(store.lastSync, now.addingTimeInterval(60))
+    }
+
+    func testAnAnswerWithNoIDOrNothingPendingChangesNothing() async throws {
+        XCTAssertFalse(sync.commit(id: "nothing-pending"))
+        XCTAssertNil(store.lastSync)
+        _ = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        XCTAssertFalse(sync.commit(id: nil))
+        XCTAssertNil(store.lastSync)
         XCTAssertNil(store.anchor)
     }
 
@@ -310,7 +361,7 @@ final class HealthSyncTests: XCTestCase {
         reader.deleted = ["B"]
         let p = try await sync.payload(now: now, lastSync: nil, reader: reader)
         XCTAssertTrue(JSONSerialization.isValidJSONObject(p))
-        XCTAssertEqual(Set(p.keys), ["days", "weights", "workouts", "deleted_workouts"])
+        XCTAssertEqual(Set(p.keys), ["sync_id", "days", "weights", "workouts", "deleted_workouts"])
     }
 
     func testAnEmptyStoreGivesAnEmptyButValidPayload() async throws {
@@ -398,7 +449,12 @@ final class HealthCoordinatorTests: XCTestCase {
         _ = await call("health.connect")
         await health.emitTask?.value
         XCTAssertEqual(store.pendingAnchor, Data("anchor-2".utf8))
-        page.js("afoNative.post('health.synced', { at: '2026-12-18T20:31:05Z' })")
+        // An answer for some other payload is ignored.
+        page.js("afoNative.post('health.synced', { at: '2026-12-18T20:31:05Z', id: 'old' })")
+        await page.deliver(to: bridge, from: origin)
+        XCTAssertNil(store.anchor)
+        // The page echoes the event's sync_id, as public/app.js does.
+        page.js("afoNative.post('health.synced', { at: '2026-12-18T20:31:05Z', id: window.events[0].detail.sync_id })")
         await page.deliver(to: bridge, from: origin)
         XCTAssertEqual(store.anchor, Data("anchor-2".utf8))
         XCTAssertEqual(store.lastSync, HealthFixture.now)
@@ -410,17 +466,33 @@ final class HealthCoordinatorTests: XCTestCase {
         await health.emitTask?.value
         XCTAssertEqual(healthEvents, 0)
         health.pageDidFinish()
+        health.appWillEnterForeground()
         await health.emitTask?.value
         XCTAssertEqual(healthEvents, 1)
     }
 
-    func testOnlyTheFirstPageLoadSends() async {
+    func testAPageLoadAloneSendsNothingTheSignedInPageAsks() async {
         store.connected = true
         health.pageDidFinish()
         await health.emitTask?.value
-        health.pageDidFinish()
+        XCTAssertEqual(healthEvents, 0)
+        page.js("afoNative.post('health.ready')")
+        await page.deliver(to: bridge, from: origin)
         await health.emitTask?.value
         XCTAssertEqual(healthEvents, 1)
+        // Signing in again later in the same session sends again.
+        page.js("afoNative.post('health.ready')")
+        await page.deliver(to: bridge, from: origin)
+        await health.emitTask?.value
+        XCTAssertEqual(healthEvents, 2)
+    }
+
+    func testReadyWhileNotConnectedSendsNothing() async {
+        health.pageDidFinish()
+        page.js("afoNative.post('health.ready')")
+        await page.deliver(to: bridge, from: origin)
+        await health.emitTask?.value
+        XCTAssertEqual(healthEvents, 0)
     }
 
     func testForegroundSendsOnlyWhileConnected() async {
@@ -440,6 +512,7 @@ final class HealthCoordinatorTests: XCTestCase {
                                    calendar: HealthFixture.calendar, now: { HealthFixture.now }, debounce: 0.2)
         store.connected = true
         health.pageDidFinish()
+        health.pageIsSignedIn()
         health.appWillEnterForeground()
         health.appWillEnterForeground()
         await health.emitTask?.value
@@ -450,6 +523,7 @@ final class HealthCoordinatorTests: XCTestCase {
         store.connected = true
         reader.failDeleted = true
         health.pageDidFinish()
+        health.appWillEnterForeground()
         await health.emitTask?.value
         XCTAssertEqual(healthEvents, 0)
     }
