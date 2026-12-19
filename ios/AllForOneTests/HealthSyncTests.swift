@@ -115,6 +115,14 @@ final class HealthSyncTests: XCTestCase {
         XCTAssertEqual(reader.weightRange?.0, HealthFixture.local(2026, 12, 2))
     }
 
+    func testWeightsFromIsTheWindowStartDate() async throws {
+        let first = try await sync.payload(now: now, lastSync: nil, reader: reader)
+        XCTAssertEqual(first["weights_from"] as? String, "2026-11-18")
+        let later = try await sync.payload(now: now, lastSync: HealthFixture.local(2026, 12, 2, 18, 45), reader: reader)
+        XCTAssertEqual(later["weights_from"] as? String, "2026-12-02")
+        XCTAssertEqual(later["weights_from"] as? String, HealthSync.dayString(reader.weightRange!.0, calendar: calendar))
+    }
+
     // MARK: Days
 
     func testDaysAreRoundedAndDatedByTheDeviceCalendar() async throws {
@@ -354,6 +362,24 @@ final class HealthSyncTests: XCTestCase {
         XCTAssertEqual(again.anchor, Data([1, 2, 3]))
     }
 
+    func testResetForgetsEverythingAndIsSafeToRepeat() {
+        store.connected = true
+        store.lastSync = now
+        store.anchor = Data([1])
+        store.pendingAnchor = Data([2])
+        store.pendingLastSync = now
+        store.pendingSyncID = "S"
+        store.reset()
+        store.reset()
+        let again = HealthSyncStore(defaults: store.defaults)
+        XCTAssertFalse(again.connected)
+        XCTAssertNil(again.lastSync)
+        XCTAssertNil(again.anchor)
+        XCTAssertNil(again.pendingAnchor)
+        XCTAssertNil(again.pendingLastSync)
+        XCTAssertNil(again.pendingSyncID)
+    }
+
     func testThePayloadIsJSON() async throws {
         reader.days = [DayTotals(day: HealthFixture.local(2026, 12, 18), steps: 10, activeKcal: 1, exerciseMinutes: 1)]
         reader.weightSamples = [WeightSample(date: HealthFixture.local(2026, 12, 18, 7), kg: 82.44)]
@@ -361,7 +387,7 @@ final class HealthSyncTests: XCTestCase {
         reader.deleted = ["B"]
         let p = try await sync.payload(now: now, lastSync: nil, reader: reader)
         XCTAssertTrue(JSONSerialization.isValidJSONObject(p))
-        XCTAssertEqual(Set(p.keys), ["sync_id", "days", "weights", "workouts", "deleted_workouts"])
+        XCTAssertEqual(Set(p.keys), ["sync_id", "days", "weights", "weights_from", "workouts", "deleted_workouts"])
     }
 
     func testAnEmptyStoreGivesAnEmptyButValidPayload() async throws {
@@ -458,6 +484,32 @@ final class HealthCoordinatorTests: XCTestCase {
         await page.deliver(to: bridge, from: origin)
         XCTAssertEqual(store.anchor, Data("anchor-2".utf8))
         XCTAssertEqual(store.lastSync, HealthFixture.now)
+    }
+
+    func testResetFromThePageDisconnectsAndForgetsTheSync() async {
+        _ = await call("health.connect")
+        await health.emitTask?.value
+        page.js("afoNative.post('health.synced', { id: window.events[0].detail.sync_id })")
+        await page.deliver(to: bridge, from: origin)
+        _ = await call("health.connect")
+        await health.emitTask?.value
+        XCTAssertNotNil(store.pendingSyncID)
+        page.js("afoNative.post('health.reset')")
+        await page.deliver(to: bridge, from: origin)
+        XCTAssertFalse(store.connected)
+        XCTAssertNil(store.lastSync)
+        XCTAssertNil(store.anchor)
+        XCTAssertNil(store.pendingAnchor)
+        XCTAssertNil(store.pendingLastSync)
+        XCTAssertNil(store.pendingSyncID)
+        let status = await call("health.status")
+        XCTAssertEqual(status, #"{"ok":{"available":true,"connected":false}}"#)
+        // Signed out, the page says it on every load: again is fine, and nothing is sent.
+        let again = await call("health.reset")
+        XCTAssertEqual(again, #"{"ok":null}"#)
+        health.appWillEnterForeground()
+        await health.emitTask?.value
+        XCTAssertEqual(healthEvents, 2)
     }
 
     func testNothingIsSentBeforeThePageHasLoaded() async {

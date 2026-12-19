@@ -25,6 +25,14 @@ final class HealthSyncStore {
         self.defaults = defaults
     }
 
+    /// Forgets everything: not connected, never synced, nothing pending. For sign-out and account deletion;
+    /// safe to repeat.
+    func reset() {
+        for key in [Key.connected, Key.lastSync, Key.anchor, Key.pendingAnchor, Key.pendingLastSync, Key.pendingSyncID] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// The user has answered Health's permission sheet.
     var connected: Bool {
         get { defaults.bool(forKey: Key.connected) }
@@ -100,6 +108,8 @@ struct HealthSync {
             "sync_id": syncID,
             "days": dayRows(days),
             "weights": weightRows(weights),
+            // The server removes Health weights from this date on that are not in "weights": deleted in Health.
+            "weights_from": Self.dayString(from, calendar: calendar),
             "workouts": workoutRows(workouts),
             "deleted_workouts": Array(deleted.filter { !$0.isEmpty && $0.count <= 100 }.suffix(Self.maxDeleted)),
         ]
@@ -199,7 +209,8 @@ struct HealthSync {
     }
 }
 
-/// Connects Health to the page: answers `health.status`, `health.connect`, `health.synced` and `health.ready`,
+/// Connects Health to the page: answers `health.status`, `health.connect`, `health.synced`, `health.ready` and
+/// `health.reset` (the page is signed out: forget the connection and the sync state),
 /// and sends the `afo-health` event after connecting, when the page says it has loaded signed in
 /// (`health.ready`), and on each return to the foreground once the page has loaded, while connected.
 /// The page posts it with the session cookie (or drops it when signed out; the app can't always tell,
@@ -247,6 +258,10 @@ final class HealthCoordinator {
             self?.pageIsSignedIn()
             return nil
         }
+        bridge.handle("health.reset") { [weak self] _ in
+            self?.reset()
+            return nil
+        }
     }
 
     /// Sends on each return to the foreground. Call once, in the app.
@@ -270,6 +285,13 @@ final class HealthCoordinator {
 
     func appWillEnterForeground() {
         schedule()
+    }
+
+    /// Signed out or deleted: nothing more goes to the page until Health is connected again.
+    func reset() {
+        emitTask?.cancel()
+        emitTask = nil
+        store.reset()
     }
 
     private func connect() async -> Bool {
