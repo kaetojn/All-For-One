@@ -1049,9 +1049,9 @@ const standalone = () => window.matchMedia('(display-mode: standalone)').matches
 // Inside the iPhone app the phone schedules the reminders; there is no web push.
 async function enableReminders(times) {
   if (native) {
-    await api('PUT', '/api/profile', { nudge_times: times });
     const r = await native.call('reminders.set', { times });
     if (!r || !r.granted) throw new Error('Notifications are off for All For One. Turn them on in Settings, then try again.');
+    await api('PUT', '/api/profile', { nudge_times: times });
     return;
   }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(standalone() ? 'This device does not support reminders.' : 'Add the app to your Home Screen first, then open it from there.');
@@ -1451,7 +1451,7 @@ async function act(el) {
       return await load();
     } catch (e) {
       el.disabled = false;
-      if (/cancel/i.test(String((e && e.message) || e))) return;
+      if (e === 'cancelled' || (e && e.message === 'cancelled')) return;
       state.authError = e && e.offline ? e.message : e && e.message === 'apple_email_taken' ? 'That email already has an account. Sign in with your password, then try Apple again.' : "Apple sign-in didn't finish. Try again.";
       return render();
     }
