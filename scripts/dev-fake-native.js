@@ -1,4 +1,5 @@
-// Dev only: stands in for the iPhone app's bridge. The dev server loads this with --fake-native.
+// Dev only: stands in for the iPhone app's bridge. The dev server serves it at /dev-fake-native.js only with
+// --fake-native. It lives outside public/ so it never deploys.
 const log = (name, args) => console.info('afoNative', name, args);
 const iso = (d) => d.toISOString();
 const ymd = (d) => d.toISOString().slice(0, 10);
@@ -31,6 +32,8 @@ window.afoNative = {
   post(name, args) {
     log(name, args);
     if (name === 'key.set') window.afoNative.key = (args && args.key) || null;
+    // Like the app: signed out, Health is disconnected and the sync forgotten.
+    if (name === 'health.reset') connected = false;
     // Like the app: once the page is signed in, it gets the data again while connected.
     if (name === 'health.ready' && connected) setTimeout(() => window.dispatchEvent(new CustomEvent('afo-health', { detail: sample() })), 0);
   },

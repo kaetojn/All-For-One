@@ -181,6 +181,13 @@ async function load() {
   // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
   // A key belongs to whoever saved it: signed out (even by an expired session) means it goes.
   if (!d.signed_in) keyStore.set(null);
+  // The phone's Health connection and reminders belong to the account too. Safe to repeat on every signed-out load.
+  if (!d.signed_in && native) {
+    try { native.post('health.reset'); } catch { /* the app is not listening */ }
+    native.call('reminders.set', { times: [] }).catch(() => {});
+  }
+  // Reminders off on the account (or set on the web): the phone schedules none. Turning them on is only ever asked for.
+  if (d.signed_in && native && !(d.profile.nudge_times || []).length) native.call('reminders.set', { times: [] }).catch(() => {});
   if (d.signed_in) {
     if (!d.profile.onboarded_at) state.view = 'intro';
     else if (state.view === 'intro') state.view = 'tabs';
@@ -668,7 +675,7 @@ function recentWorkouts() {
   const rows = list.slice(0, 20).map((w, i) => {
     if (w.source === 'health') {
       const meta = [niceDate(w.date), `${w.minutes} min`, w.kcal != null ? `${w.kcal} kcal` : null, 'Apple Health'].filter(Boolean).join(' · ');
-      return `<div class="hist"><span><b>${esc(ACTIVITY_NAME[w.activity] || 'Workout')}</b><span class="sub">${meta}</span></span>${labelStamp(ACTIVITY_STAMP[w.activity] || 'WORKOUT', w.date, `${w.date}${w.activity}${i}`)}</div>`;
+      return `<div class="hist"><span><b>${esc(Object.hasOwn(ACTIVITY_NAME, w.activity) ? ACTIVITY_NAME[w.activity] : 'Workout')}</b><span class="sub">${meta}</span></span>${labelStamp(Object.hasOwn(ACTIVITY_STAMP, w.activity) ? ACTIVITY_STAMP[w.activity] : 'WORKOUT', w.date, `${w.date}${w.activity}${i}`)}</div>`;
     }
     const meta = [niceDate(w.date), w.effort ? `effort ${w.effort} of 10` : null, w.kcal ? `${w.kcal} kcal` : null].filter(Boolean).join(' · ');
     return `<div class="hist"><span><b>${esc(w.day_name)}</b><span class="sub">${meta}</span></span>${stamp('w', w.date)}</div>`;
@@ -1014,7 +1021,9 @@ function healthRow(d) {
   const s = state.healthStatus;
   if (!s) return '<p class="rowline muted">Checking Apple Health…</p>';
   if (!s.available) return '<p class="rowline muted">Apple Health isn\'t available on this device.</p>';
-  if (s.connected) return `<div class="rowline"><span>Connected</span><span class="muted">${d.health?.synced_at ? `Updated ${ago(d.health.synced_at)}` : 'Not synced yet'}</span></div>`;
+  // The card hides a stale sync; this row still says when it was.
+  const synced = d.health?.synced_at || d.health_synced_at;
+  if (s.connected) return `<div class="rowline"><span>Connected</span><span class="muted">${synced ? `Last synced ${ago(synced)}` : 'Not synced yet'}</span></div>`;
   return `<button class="rowlink" data-action="health-connect" ${state.healthConnecting ? 'disabled' : ''} style="grid-template-columns:minmax(0,1fr) auto"><span>Connect Apple Health<span class="sub">Steps, activity, weigh-ins and workouts, read only</span></span><i class="chev" aria-hidden="true"></i></button>`;
 }
 
@@ -1137,7 +1146,13 @@ async function enableReminders(times) {
   if (native) {
     const r = await native.call('reminders.set', { times });
     if (!r || !r.granted) throw new Error('Notifications are off for All For One. Turn them on in Settings, then try again.');
-    await api('PUT', '/api/profile', { nudge_times: times });
+    try {
+      await api('PUT', '/api/profile', { nudge_times: times });
+    } catch (err) {
+      // Not saved, so the phone must not keep reminders the account doesn't have.
+      await native.call('reminders.set', { times: [] }).catch(() => {});
+      throw err;
+    }
     return;
   }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(standalone() ? 'This device does not support reminders.' : 'Add the app to your Home Screen first, then open it from there.');
@@ -1594,17 +1609,24 @@ document.addEventListener('input', (e) => {
 
 // The iPhone app hands over Health data on open, on foreground and after connecting. The page posts it with
 // the session cookie. Signed out, or before the first load, it is dropped: the app sends it again next time.
-window.addEventListener('afo-health', async (e) => {
+// Syncs run one at a time, in the order they arrived, so an older payload can't land after a newer one.
+async function syncHealth(detail) {
   if (!state.data || !state.data.signed_in) return;
   try {
-    const { health } = await api('POST', '/api/health/sync', e.detail || {});
-    try { native?.post('health.synced', { at: health?.synced_at, id: e.detail?.sync_id }); } catch { /* the app is not listening */ }
+    const { health } = await api('POST', '/api/health/sync', detail || {});
+    try { native?.post('health.synced', { at: health?.synced_at, id: detail?.sync_id }); } catch { /* the app is not listening */ }
     state.data.health = health;
+    state.data.health_synced_at = health?.synced_at ?? state.data.health_synced_at;
     render();
     await load(); // outside workouts change the week's count, the card and the history
   } catch (err) {
     if (!err.offline) fail(err); // no signal: the app sends it again on the next foreground
   }
+}
+let healthQueue = Promise.resolve();
+window.addEventListener('afo-health', (e) => {
+  const detail = e.detail;
+  healthQueue = healthQueue.then(() => syncHealth(detail));
 });
 
 // Links in from email and from Apple land here with a query string.
