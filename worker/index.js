@@ -102,7 +102,7 @@ async function api(db, request, path, env) {
     if (!user) return json({ signed_in: false, apple: apple.appleEnabled(env) });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env) });
+    return json({ signed_in: true, user, ...state, health: await health.healthView(db, user.id), review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env) });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;

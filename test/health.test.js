@@ -284,3 +284,57 @@ test('a recording of an 8.5 day old session stays matched after a sync', async (
   const history = (await a.call('GET', '/api/workouts?days=30')).data;
   assert.equal(history.length, 1);
 });
+
+// Dates relative to the profile's today, so the tests do not depend on the calendar.
+const todayOf = async (a, uid) => {
+  const { timezone } = await a.env.DB.prepare(`SELECT timezone FROM profiles WHERE user_id = ?`).bind(uid).first();
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+};
+const daysBack = (date, n) => new Date(Date.parse(date + 'T00:00:00Z') - n * DAY).toISOString().slice(0, 10);
+const DAY = 86400000;
+
+test('state.health shows today and the last 14 days after a sync, newest first', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  const days = [0, 1, 3, 13, 14, 20].map((n) => ({ date: daysBack(today, n), steps: 1000 - n, active_kcal: 100 + n, exercise_minutes: n }));
+  days.push({ date: daysBack(today, 2) });
+  const sync = (await a.call('POST', '/api/health/sync', { days })).data;
+  const { health } = await state(a);
+  assert.deepEqual(sync.health, health);
+  assert.ok(health.synced_at);
+  assert.deepEqual(health.today, { steps: 1000, active_kcal: 100, exercise_minutes: 0 });
+  assert.deepEqual(health.days.map((d) => d.date), [0, 1, 2, 3, 13].map((n) => daysBack(today, n)));
+  assert.deepEqual(health.days[2], { date: daysBack(today, 2), steps: null, active_kcal: null, exercise_minutes: null });
+});
+
+test('state.health today is null when today has no row', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  await a.call('POST', '/api/health/sync', { days: [{ date: daysBack(today, 1), steps: 5 }] });
+  const { health } = await state(a);
+  assert.equal(health.today, null);
+  assert.equal(health.days.length, 1);
+});
+
+test('state.health is null before any sync', async () => {
+  const a = app();
+  await user(a);
+  assert.equal((await state(a)).health, null);
+});
+
+test('state.health is null when the last sync is over 7 days old', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  await a.call('POST', '/api/health/sync', { days: [{ date: await todayOf(a, uid), steps: 5 }] });
+  assert.ok((await state(a)).health);
+  const set = (days) => a.env.DB.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(new Date(Date.now() - days * DAY).toISOString(), uid).run();
+  await set(8);
+  assert.equal((await state(a)).health, null);
+  await set(6);
+  assert.ok((await state(a)).health);
+});

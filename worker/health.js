@@ -1,5 +1,6 @@
 // Apple Health data posted by the iPhone app: daily numbers, weigh-ins and workouts recorded elsewhere.
 import { HttpError } from './auth.js';
+import { addDays } from './calc.js';
 import { getProfile, weightStatement, todayIn } from './store.js';
 
 const REFUSED = 'That Health data could not be saved. Update the app and try again.';
@@ -80,13 +81,29 @@ export async function sync(db, uid, payload) {
   await db.batch(statements);
   // A separate round trip: a failure between the two self-heals on the next sync, finish or discard.
   await rematch(db, uid);
-  return { ok: true, health: null };
+  return { ok: true, health: await healthView(db, uid) };
+}
+
+const VIEW_DAYS = 14; // the Health card's history
+const STALE_DAYS = 7; // a card older than this would be frozen, so it is hidden
+
+// What the app shows: the last 14 days that have a row (newest first), or null with no recent sync.
+export async function healthView(db, uid) {
+  const row = await db.prepare(`SELECT health_synced_at FROM profiles WHERE user_id = ?`).bind(uid).first();
+  const synced = row?.health_synced_at;
+  if (!synced || Date.now() - Date.parse(synced) > STALE_DAYS * DAY_MS) return null;
+  const today = todayIn((await getProfile(db, uid)).timezone);
+  const rows = await db.prepare(`SELECT date, steps, active_kcal, exercise_minutes FROM health_days WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date DESC`)
+    .bind(uid, addDays(today, 1 - VIEW_DAYS), today).all();
+  const days = rows.results.map((r) => ({ date: r.date, steps: r.steps ?? null, active_kcal: r.active_kcal ?? null, exercise_minutes: r.exercise_minutes ?? null }));
+  const { date: _date, ...numbers } = days.find((d) => d.date === today) ?? {};
+  return { synced_at: synced, today: days[0]?.date === today ? numbers : null, days };
 }
 
 const REMATCH_DAYS = 9; // one shared cutoff for both sides, so a pair is never half loaded
 
 // Pairs each outside workout with the in-app workout it overlaps most (earlier start wins a tie), so one
-// session recorded twice counts once. An unfinished in-app workout runs until now. Looks at the last 8 days.
+// session recorded twice counts once. An unfinished in-app workout runs until now. Looks at the last 9 days (REMATCH_DAYS).
 export async function rematch(db, uid) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - REMATCH_DAYS * DAY_MS).toISOString();
