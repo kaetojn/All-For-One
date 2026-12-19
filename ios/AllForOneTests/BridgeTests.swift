@@ -16,12 +16,13 @@ final class Page {
     let context = JSContext()!
     var sent: [Any] = []
 
-    init(bridge: Bridge) {
+    init(bridge: Bridge, origin: String = "https://all-for-one.kaetojn.workers.dev") {
         context.exceptionHandler = { _, e in XCTFail("JS error: \(e?.toString() ?? "?")") }
         let post: @convention(block) (JSValue) -> Void = { [unowned self] m in self.sent.append(m.toObject() as Any) }
         context.setObject(post, forKeyedSubscript: "__post" as NSString)
         context.evaluateScript("""
             var window = this;
+            window.location = { origin: \(Bridge.json(origin)) };
             window.webkit = { messageHandlers: { afo: { postMessage: function (m) { __post(m); } } } };
             window.events = [];
             window.dispatchEvent = function (e) { window.events.push(e); return true; };
@@ -53,6 +54,36 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(page.js("afoNative.version").toString(), "1.0")
         XCTAssertEqual(page.js("afoNative.key").toString(), "sk-ant-abc")
         XCTAssertEqual(page.js("typeof afoNative.call + typeof afoNative.post").toString(), "functionfunction")
+    }
+
+    func testTheKeyIsOnlyGivenToTheSiteOrigin() {
+        let store = FakeKeyStore("sk-ant-abc")
+        let elsewhere = Page(bridge: Bridge(site: site, keyStore: store), origin: "https://evil.example")
+        XCTAssertTrue(elsewhere.js("afoNative.key === null").toBool())
+        let otherPort = Page(bridge: Bridge(site: URL(string: "http://localhost:8787")!, keyStore: store), origin: "http://localhost:9999")
+        XCTAssertTrue(otherPort.js("afoNative.key === null").toBool())
+        let local = Page(bridge: Bridge(site: URL(string: "http://localhost:8787")!, keyStore: store), origin: "http://localhost:8787")
+        XCTAssertEqual(local.js("afoNative.key").toString(), "sk-ant-abc")
+    }
+
+    func testAKeyUpdateIsNotGivenToAnotherOrigin() async {
+        let bridge = Bridge(site: site, keyStore: FakeKeyStore())
+        let page = Page(bridge: bridge)
+        page.js("afoNative.post('key.set', { key: 'sk-ant-new' })")
+        await page.deliver(to: bridge, from: siteOrigin)
+        let elsewhere = Page(bridge: bridge, origin: "https://evil.example")
+        // The bridge only answers the site origin, but even a stray _setKey must not hand the key over.
+        elsewhere.js("afoNative._setKey(['sk-ant-new'])")
+        XCTAssertTrue(elsewhere.js("afoNative.key === null").toBool())
+    }
+
+    func testAResultThatIsNotJSONRejectsWithFailed() async {
+        let bridge = Bridge(site: site, keyStore: FakeKeyStore())
+        bridge.handle("health.status") { _ in ["at": Date()] }
+        let page = Page(bridge: bridge)
+        page.js("afoNative.call('health.status').then(function () { window.outcome = 'resolved'; }, function (e) { window.outcome = e.message; })")
+        await page.deliver(to: bridge, from: siteOrigin)
+        XCTAssertEqual(page.js("outcome").toString(), "failed")
     }
 
     func testTheKeyIsNullWithoutOne() {

@@ -5,12 +5,21 @@ import WebKit
 import os
 
 extension UIColor {
-    /// The web app's dark card stock, `--stock` in public/styles.css (#0d1524).
-    static let afoBackground = UIColor(red: 13 / 255, green: 21 / 255, blue: 36 / 255, alpha: 1)
-    /// The web app's dark print ink, `--print` (#e3eaf3).
-    static let afoPrint = UIColor(red: 227 / 255, green: 234 / 255, blue: 243 / 255, alpha: 1)
-    /// The web app's dark secondary ink, `--print-2` (#a3b3c8).
-    static let afoPrint2 = UIColor(red: 163 / 255, green: 179 / 255, blue: 200 / 255, alpha: 1)
+    /// A colour from public/styles.css that follows the phone's light/dark setting, as the page does.
+    private static func afo(light: UInt32, dark: UInt32) -> UIColor {
+        func rgb(_ v: UInt32) -> UIColor {
+            UIColor(red: CGFloat(v >> 16 & 0xff) / 255, green: CGFloat(v >> 8 & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
+        }
+        return UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) }
+    }
+    /// Card stock, `--stock` (#e5ecf1 / #0d1524). The launch screen uses the same values (`Background` asset).
+    static let afoBackground = afo(light: 0xe5ecf1, dark: 0x0d1524)
+    /// Print ink, `--print` (#13294b / #e3eaf3).
+    static let afoPrint = afo(light: 0x13294b, dark: 0xe3eaf3)
+    /// Secondary ink, `--print-2` (#44566f / #a3b3c8).
+    static let afoPrint2 = afo(light: 0x44566f, dark: 0xa3b3c8)
+    /// Text on a print-coloured button, `--on-print` (#f3f6f8 / #0d1524).
+    static let afoOnPrint = afo(light: 0xf3f6f8, dark: 0x0d1524)
 }
 
 enum AppConfig {
@@ -64,7 +73,6 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         #if DEBUG
         webView.isInspectable = true
         #endif
-        disableZoom()
 
         bridge.evaluate = { [weak webView] js in
             webView?.evaluateJavaScript(js, in: nil, in: .page) { _ in }
@@ -80,10 +88,6 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         offline = false
         let current = webView.url.flatMap { Bridge.Origin(url: $0) == bridge.site ? $0 : nil }
         webView.load(URLRequest(url: current ?? site))
-    }
-
-    private func disableZoom() {
-        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
     }
 
     // MARK: Navigation
@@ -134,7 +138,6 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         offline = false
-        disableZoom()
         #if DEBUG
         // A smoke test of the bridge: an unregistered call must come back rejected with "unsupported". Never logs the key.
         let check = """
@@ -158,7 +161,7 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.reload()
+        if webView.url == nil { webView.load(URLRequest(url: site)) } else { webView.reload() }
     }
 
     private func failed(_ error: Error) {

@@ -13,7 +13,6 @@ struct AllForOneApp: App {
                     OfflineView(retry: shell.retry)
                 }
             }
-            .preferredColorScheme(.dark)
         }
     }
 }

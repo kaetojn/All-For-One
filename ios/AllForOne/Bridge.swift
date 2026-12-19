@@ -41,6 +41,12 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         @MainActor init(_ origin: WKSecurityOrigin) {
             self.init(scheme: origin.protocol, host: origin.host, port: origin.port)
         }
+
+        /// As the page's `location.origin` writes it: the port only when it isn't the scheme's default.
+        var serialized: String {
+            let isDefault = (scheme == "https" && port == 443) || (scheme == "http" && port == 80)
+            return isDefault ? "\(scheme)://\(host)" : "\(scheme)://\(host):\(port)"
+        }
     }
 
     static let messageName = "afo"
@@ -103,11 +109,13 @@ final class Bridge: NSObject, WKScriptMessageHandler {
           var pending = {};
           var nextId = 1;
           var page = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          // The key only ever goes to the site itself.
+          var onSite = !!window.location && window.location.origin === \(Self.json(site.serialized));
           var plain = function (args) { return args && typeof args === 'object' ? args : {}; };
           var native = {
             platform: 'ios',
             version: \(Self.json(Self.version)),
-            key: \(Self.json(keyStore.get())),
+            key: onSite ? \(Self.json(keyStore.get())) : null,
             call: function (name, args) {
               return new Promise(function (resolve, reject) {
                 var id = nextId++;
@@ -118,7 +126,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             },
             post: function (name, args) {
               args = plain(args);
-              if (name === 'key.set') native.key = (typeof args.key === 'string' && args.key) || null;
+              if (name === 'key.set' && onSite) native.key = (typeof args.key === 'string' && args.key) || null;
               try { handler.postMessage({ kind: 'post', name: String(name), args: args }); } catch (e) { /* nothing to tell */ }
             }
           };
@@ -129,7 +137,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             delete pending[id];
             if (ok) p.resolve(box[0]); else p.reject(new Error(box[0]));
           } });
-          Object.defineProperty(native, '_setKey', { value: function (box) { native.key = box[0]; } });
+          Object.defineProperty(native, '_setKey', { value: function (box) { native.key = onSite ? box[0] : null; } });
           Object.defineProperty(window, 'afoNative', { value: native, enumerable: true });
         })();
         """
@@ -164,7 +172,14 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             let call = CallID(page: page, id: number.intValue)
             guard let handler = handlers[name] else { return reply(call, error: .unsupported) }
             do {
-                reply(call, result: try await handler(args))
+                let result = try await handler(args)
+                guard let json = Self.box(result) else {
+                    #if DEBUG
+                    log.error("\(name, privacy: .public) returned a value that is not JSON, so the call was rejected")
+                    #endif
+                    return reply(call, error: .failed)
+                }
+                reply(call, ok: true, box: json)
             } catch let error as BridgeError {
                 reply(call, error: error)
             } catch {
@@ -180,7 +195,13 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     /// Sends `window.dispatchEvent(new CustomEvent(name, { detail }))`.
     func emit(_ event: String, detail: Any?) {
-        evaluate("window.dispatchEvent(new CustomEvent(\(Self.json(event)), { detail: \(Self.json(detail)) }));")
+        guard let json = Self.box(detail) else {
+            #if DEBUG
+            log.error("The \(event, privacy: .public) event's detail is not JSON, so it was not sent")
+            #endif
+            return
+        }
+        evaluate("window.dispatchEvent(new CustomEvent(\(Self.json(event)), { detail: \(json)[0] }));")
     }
 
     private struct CallID {
@@ -188,36 +209,36 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         let id: Int
     }
 
-    private func reply(_ call: CallID, result: Any?) {
-        evaluate("window.afoNative && window.afoNative._reply(\(Self.json(call.page)), \(call.id), true, \(Self.box(result)));")
+    private func reply(_ call: CallID, error: BridgeError) {
+        reply(call, ok: false, box: Self.box(error.message) ?? "[\"failed\"]")
     }
 
-    private func reply(_ call: CallID, error: BridgeError) {
-        evaluate("window.afoNative && window.afoNative._reply(\(Self.json(call.page)), \(call.id), false, \(Self.box(error.message)));")
+    private func reply(_ call: CallID, ok: Bool, box: String) {
+        evaluate("window.afoNative && window.afoNative._reply(\(Self.json(call.page)), \(call.id), \(ok), \(box));")
     }
 
     private func setKey(_ key: String?) {
         let key = (key?.isEmpty ?? true) ? nil : key
         if !keyStore.set(key) { log.error("Could not save the key to the Keychain") }
-        let stored = keyStore.get()
-        evaluate("window.afoNative && window.afoNative._setKey(\(Self.box(stored)));")
+        evaluate("window.afoNative && window.afoNative._setKey([\(Self.json(keyStore.get()))]);")
         installScript()
     }
 
     // MARK: JSON
 
     /// `[value]` as JSON, so any value (including null and plain strings) is a valid literal.
-    private static func box(_ value: Any?) -> String {
+    /// Nil when the value can't be written as JSON.
+    private static func box(_ value: Any?) -> String? {
         let array: [Any] = [value ?? NSNull()]
         guard JSONSerialization.isValidJSONObject(array),
               let data = try? JSONSerialization.data(withJSONObject: array, options: [.fragmentsAllowed]),
-              let text = String(data: data, encoding: .utf8) else { return "[null]" }
+              let text = String(data: data, encoding: .utf8) else { return nil }
         // U+2028 and U+2029 are fine in modern JavaScript, but escape them so the source stays one line.
         return text.replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
     }
 
-    /// One value as a JSON literal.
+    /// A string, number, bool or nil as a JSON literal (only ever called with JSON-safe values).
     static func json(_ value: Any?) -> String {
-        "\(box(value))[0]"
+        box(value).map { "\($0)[0]" } ?? "null"
     }
 }

@@ -19,7 +19,7 @@ struct OfflineView: View {
                     Text("Try again")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 56)
-                        .foregroundStyle(Color(uiColor: .afoBackground))
+                        .foregroundStyle(Color(uiColor: .afoOnPrint))
                         .background(Color(uiColor: .afoPrint), in: RoundedRectangle(cornerRadius: 12))
                 }
                 .padding(.top, 12)
