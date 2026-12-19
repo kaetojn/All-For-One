@@ -16,6 +16,10 @@ One Cloudflare Worker serves everything: the web app, its API, and a connector t
 - **Projection:** where your weight is heading on the calorie target in force, shown on the weight chart.
 - **Claude connector:** at `/mcp`. Claude can read everything above, log entries, search the exercise library, replace the workout plan and change the calorie target, each with a note you can read in the app.
 
+## iPhone app
+
+The `ios/` folder is a free iPhone app: a Swift shell around the live site that reads Apple Health (steps, activity, weight and workouts, read only), schedules reminders on the phone, signs in with Apple natively and keeps your own Anthropic key in the Keychain. Workouts you record elsewhere, such as on a Watch, count once. How it is built, shipped and reviewed is in `docs/shipping.md`.
+
 ## Also built
 
 - **Body figure:** pre-drawn, faceless pencil figures (male and female, 9 each) seen from the front, side and back; swipe to turn. The drawing nearest your body fat is shown, from seated and worn out to flexing, and Build under You (lean, muscular, bodybuilder) picks between the lean ones. The images are cut from sheets with `python3 scripts/slice-figures.py <sheet dir>`. The older generated sketch is at `?sketch`.
@@ -29,7 +33,7 @@ One Cloudflare Worker serves everything: the web app, its API, and a connector t
 
 ## Not done yet
 
-- Apple Health and the iOS app: planned for phase 2 (`ios/`). See `docs/shipping.md`.
+- The iPhone app is built but not yet in the App Store; the owner steps and review checklist are in `docs/shipping.md`.
 - The grocery price list starts empty; Claude fills it on the first refresh.
 - The recurring review task in Claude is created once the connector is working.
 
@@ -57,6 +61,7 @@ worker/       The backend
 public/       The web app, served as written (no build step)
 docs/         Shipping notes (docs/shipping.md) and design specs
 test/         Tests and a stand-in database
+ios/          The iPhone app (Xcode project)
 scripts/      A local preview server and the exercise library builder
 ```
 
