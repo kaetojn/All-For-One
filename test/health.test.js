@@ -422,17 +422,23 @@ test("a sync without weights_from removes no weights", async () => {
   assert.ok(await healthWeight(a, uid, d));
 });
 
-test('weights_from must be a date no more than 400 days ago', async () => {
+test('weights_from must be a date, and one older than 400 days is clamped, not refused', async () => {
   const a = app();
   const uid = await user(a);
   await noon(a, uid);
   const today = await todayOf(a, uid);
-  for (const weights_from of ['2026/12/01', 'yesterday', 20261201, daysBack(today, 402)]) {
+  for (const weights_from of ['2026/12/01', 'yesterday', 20261201]) {
     const res = await a.call('POST', '/api/health/sync', { weights_from });
     assert.equal(res.status, 400, String(weights_from));
     assert.equal(res.data.error, REFUSED);
   }
   assert.equal((await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 365) })).status, 200);
+  // A phone that last synced over a year ago must still get through, or its sync is stuck for good.
+  // Health weights older than the clamp are left alone.
+  const old = daysBack(today, 405);
+  await a.env.DB.prepare(`INSERT INTO weights (user_id, date, kg, source) VALUES (?, ?, 80, 'health')`).bind(uid, old).run();
+  assert.equal((await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 500), weights: [] })).status, 200);
+  assert.ok(await a.env.DB.prepare(`SELECT 1 FROM weights WHERE user_id = ? AND date = ?`).bind(uid, old).first());
 });
 
 test("another user's Health sync never removes my weights", async () => {

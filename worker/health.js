@@ -61,7 +61,9 @@ function validate(payload) {
   let weightsFrom = null;
   if (payload.weights_from !== undefined && payload.weights_from !== null) {
     weightsFrom = date(payload.weights_from);
-    if (weightsFrom < addDays(new Date().toISOString().slice(0, 10), -LIMITS.weights)) refuse();
+    // Clamped, not refused: a phone that last synced over a year ago would otherwise be stuck for good.
+    const earliest = addDays(new Date().toISOString().slice(0, 10), -LIMITS.weights);
+    if (weightsFrom < earliest) weightsFrom = earliest;
   }
   return { days, weights, workouts, deleted, weightsFrom };
 }
