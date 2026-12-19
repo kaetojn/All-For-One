@@ -10,14 +10,17 @@ function sample() {
   return { days, weights: [{ date: ymd(now), kg: 82.4 }], workouts: [{ uuid: 'FAKE-WALK-1', activity: 'walking', start: iso(start), end: iso(new Date(+start + 40 * 6e4)), kcal: 160 }], deleted_workouts: [] };
 }
 
+let connected = false;
+
 window.afoNative = {
   platform: 'ios',
   version: '1.0',
   key: null,
   async call(name, args) {
     log(name, args);
-    if (name === 'health.status') return { available: true, connected: false };
+    if (name === 'health.status') return { available: true, connected };
     if (name === 'health.connect') {
+      connected = true;
       setTimeout(() => window.dispatchEvent(new CustomEvent('afo-health', { detail: sample() })), 0);
       return { connected: true };
     }
