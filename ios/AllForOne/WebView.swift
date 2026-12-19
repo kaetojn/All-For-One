@@ -40,6 +40,7 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
 
     let site: URL
     let bridge: Bridge
+    let health: HealthCoordinator
     let webView: WKWebView
     private let policy: NavigationPolicy
     private let log = Logger(subsystem: "com.kaetojn.allforone", category: "web")
@@ -48,6 +49,8 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         self.site = site
         self.policy = NavigationPolicy(site: site)
         self.bridge = Bridge(site: site, keyStore: keyStore)
+        let healthKit = HealthKitReader()
+        self.health = HealthCoordinator(bridge: bridge, reader: healthKit, access: healthKit)
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -77,6 +80,7 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         bridge.evaluate = { [weak webView] js in
             webView?.evaluateJavaScript(js, in: nil, in: .page) { _ in }
         }
+        if !AppConfig.isRunningTests { health.observeForeground() }
     }
 
     func start() {
@@ -138,6 +142,7 @@ final class WebShell: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         offline = false
+        if let url = webView.url, Bridge.Origin(url: url) == bridge.site { health.pageDidFinish() }
         #if DEBUG
         // A smoke test of the bridge: an unregistered call must come back rejected with "unsupported". Never logs the key.
         let check = """
