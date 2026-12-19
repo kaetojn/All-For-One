@@ -143,7 +143,7 @@ test('400 weights save in one sync with a bounded number of queries', async () =
   assert.ok(prepared < 450, `${prepared} statements prepared`);
 });
 
-// Outside workouts, relative to now so they land in today and in the 8-day matching window.
+// Outside workouts, relative to now so they land in today and in the 9-day matching window.
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
 const outside = (uuid, from, to, kcal, activity = 'walking') => ({ uuid, activity, start: ago(from), end: ago(to), ...(kcal === undefined ? {} : { kcal }) });
 const sync = (a, workouts) => a.call('POST', '/api/health/sync', { workouts });
@@ -337,4 +337,135 @@ test('state.health is null when the last sync is over 7 days old', async () => {
   assert.equal((await state(a)).health, null);
   await set(6);
   assert.ok((await state(a)).health);
+});
+
+// The 9-day matching window, in minutes.
+const WINDOW = 9 * 1440;
+
+test("a session just inside the window keeps calories from a recording that started just outside it", async () => {
+  const a = app();
+  const uid = await user(a);
+  const id = (await a.call('POST', '/api/workout/start', {})).data.id;
+  await a.call('POST', `/api/workout/${id}/finish`, {});
+  await a.env.DB.prepare(`UPDATE workouts SET started_at = ?, finished_at = ?, date = ? WHERE id = ?`).bind(ago(WINDOW - 10), ago(WINDOW - 50), ago(WINDOW - 10).slice(0, 10), id).run();
+  await a.call('POST', '/api/health/sync', { workouts: [{ uuid: 'E1', activity: 'strength', start: ago(WINDOW + 1), end: ago(WINDOW - 45), kcal: 200 }] });
+  // As left by a sync a day earlier, when both sides were inside the window.
+  await a.env.DB.prepare(`UPDATE health_workouts SET matched_workout_id = ? WHERE user_id = ? AND uuid = 'E1'`).bind(id, uid).run();
+  await a.env.DB.prepare(`UPDATE workouts SET kcal = 200 WHERE id = ?`).bind(id).run();
+  await a.call('POST', '/api/health/sync', { days: [{ date: '2026-12-18', steps: 1 }] });
+  assert.equal((await dbWorkout(a, id)).kcal, 200);
+  const m = await a.env.DB.prepare(`SELECT matched_workout_id AS id FROM health_workouts WHERE user_id = ? AND uuid = 'E1'`).bind(uid).first();
+  assert.equal(m.id, id);
+});
+
+test('a session that started before the window keeps its calories', async () => {
+  const a = app();
+  await user(a);
+  const id = (await a.call('POST', '/api/workout/start', {})).data.id;
+  await a.call('POST', `/api/workout/${id}/finish`, {});
+  await a.env.DB.prepare(`UPDATE workouts SET started_at = ?, finished_at = ?, date = ?, kcal = 300 WHERE id = ?`).bind(ago(WINDOW + 10), ago(WINDOW - 30), ago(WINDOW + 10).slice(0, 10), id).run();
+  await a.call('POST', '/api/health/sync', { days: [{ date: '2026-12-18', steps: 1 }] });
+  assert.equal((await dbWorkout(a, id)).kcal, 300);
+});
+
+test('a session left running for days does not swallow later outside workouts', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const id = await startedAgo(a, 2 * 1440);
+  await sync(a, [outside('Y1', 1440, 1400, 300, 'running')]);
+  const matched = async () => (await a.env.DB.prepare(`SELECT matched_workout_id AS id FROM health_workouts WHERE user_id = ? AND uuid = 'Y1'`).bind(uid).first()).id;
+  const counted = async () => (await a.call('GET', '/api/workouts')).data.some((h) => h.source === 'health' && h.activity === 'running');
+  assert.equal(await matched(), null);
+  assert.ok(await counted());
+  await a.call('POST', `/api/workout/${id}/finish`, {});
+  assert.equal(await matched(), null);
+  assert.ok(await counted());
+  assert.equal((await dbWorkout(a, id)).kcal, null);
+});
+
+const healthWeight = (a, uid, date) => a.env.DB.prepare(`SELECT kg, source FROM weights WHERE user_id = ? AND date = ?`).bind(uid, date).first();
+
+test('a weight deleted in Health leaves the app', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  const [d1, d2, old] = [daysBack(today, 3), daysBack(today, 2), daysBack(today, 40)];
+  await a.call('POST', '/api/health/sync', { weights: [{ date: d1, kg: 82 }, { date: d2, kg: 81.5 }, { date: old, kg: 85 }] });
+  const res = await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 30), weights: [{ date: d2, kg: 81.4 }] });
+  assert.equal(res.status, 200);
+  assert.equal(await healthWeight(a, uid, d1), null);
+  assert.deepEqual({ ...(await healthWeight(a, uid, d2)) }, { kg: 81.4, source: 'health' });
+  // Before weights_from: untouched.
+  assert.deepEqual({ ...(await healthWeight(a, uid, old)) }, { kg: 85, source: 'health' });
+});
+
+test('a typed weight survives a Health sync that has no weight for its day', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  const d = daysBack(today, 3);
+  await a.call('POST', '/api/weight', { date: d, kg: 80 });
+  await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 30), weights: [] });
+  assert.deepEqual({ ...(await healthWeight(a, uid, d)) }, { kg: 80, source: 'manual' });
+});
+
+test("a sync without weights_from removes no weights", async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const d = daysBack(await todayOf(a, uid), 3);
+  await a.call('POST', '/api/health/sync', { weights: [{ date: d, kg: 82 }] });
+  await a.call('POST', '/api/health/sync', { weights: [] });
+  assert.ok(await healthWeight(a, uid, d));
+});
+
+test('weights_from must be a date no more than 400 days ago', async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  for (const weights_from of ['2026/12/01', 'yesterday', 20261201, daysBack(today, 402)]) {
+    const res = await a.call('POST', '/api/health/sync', { weights_from });
+    assert.equal(res.status, 400, String(weights_from));
+    assert.equal(res.data.error, REFUSED);
+  }
+  assert.equal((await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 365) })).status, 200);
+});
+
+test("another user's Health sync never removes my weights", async () => {
+  const a = app();
+  const mine = await user(a);
+  await noon(a, mine);
+  const today = await todayOf(a, mine);
+  const d = daysBack(today, 3);
+  await a.call('POST', '/api/health/sync', { weights: [{ date: d, kg: 82 }] });
+  a.signOut();
+  await user(a, 'you@example.com');
+  await a.call('POST', '/api/health/sync', { weights_from: daysBack(today, 30), weights: [] });
+  assert.ok(await healthWeight(a, mine, d));
+});
+
+test('signed-in state has health_synced_at even when the Health card is stale', async () => {
+  const a = app();
+  const uid = await user(a);
+  assert.equal((await state(a)).health_synced_at, null);
+  await a.call('POST', '/api/health/sync', { days: [{ date: '2026-12-18', steps: 5 }] });
+  const old = new Date(Date.now() - 10 * DAY).toISOString();
+  await a.env.DB.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(old, uid).run();
+  const s = await state(a);
+  assert.equal(s.health, null);
+  assert.equal(s.health_synced_at, old);
+});
+
+test("Claude's health days include exercise minutes", async () => {
+  const a = app();
+  const uid = await user(a);
+  await noon(a, uid);
+  const today = await todayOf(a, uid);
+  await a.call('POST', '/api/health/sync', { days: [{ date: today, steps: 5, exercise_minutes: 33 }] });
+  const days = (await a.call('GET', '/api/health')).data;
+  assert.equal(days[0].exercise_minutes, 33);
 });

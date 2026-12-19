@@ -44,7 +44,7 @@ export async function saveReview(db, uid, input) {
 
 export async function healthDays(db, uid, days = 14) {
   const profile = await getProfile(db, uid);
-  return (await db.prepare(`SELECT date, active_kcal, steps, workout_kcal, workout_minutes FROM health_days WHERE user_id = ? AND date >= ? ORDER BY date DESC`).bind(uid, addDays(todayIn(profile.timezone), -days)).all()).results;
+  return (await db.prepare(`SELECT date, active_kcal, steps, exercise_minutes, workout_kcal, workout_minutes FROM health_days WHERE user_id = ? AND date >= ? ORDER BY date DESC`).bind(uid, addDays(todayIn(profile.timezone), -days)).all()).results;
 }
 
 /* ---------- reminders (web push) ---------- */

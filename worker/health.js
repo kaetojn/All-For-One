@@ -57,12 +57,18 @@ function validate(payload) {
     return { uuid: w.uuid, activity: w.activity, start: new Date(start).toISOString(), startMs: start, end: new Date(end).toISOString(), minutes: Math.round((end - start) / 60000), kcal: count(w.kcal, 1e5) };
   });
   const deleted = list(payload, 'deleted_workouts').map((u) => { if (typeof u !== 'string' || !u || u.length > 100) refuse(); return u; });
-  return { days, weights, workouts, deleted };
+  // The first day the app read weights for. Optional; when given, Health weights from then on that are not in this sync were deleted in Health.
+  let weightsFrom = null;
+  if (payload.weights_from !== undefined && payload.weights_from !== null) {
+    weightsFrom = date(payload.weights_from);
+    if (weightsFrom < addDays(new Date().toISOString().slice(0, 10), -LIMITS.weights)) refuse();
+  }
+  return { days, weights, workouts, deleted, weightsFrom };
 }
 
 export async function sync(db, uid, payload) {
   // Everything is checked before anything is written, so a refused sync saves nothing.
-  const { days, weights, workouts, deleted } = validate(payload);
+  const { days, weights, workouts, deleted, weightsFrom } = validate(payload);
   const profile = await getProfile(db, uid);
   const statements = [];
   for (const d of days) {
@@ -75,6 +81,11 @@ export async function sync(db, uid, payload) {
       ON CONFLICT (user_id, uuid) DO UPDATE SET activity = excluded.activity, start = excluded.start, end = excluded.end, minutes = excluded.minutes, kcal = excluded.kcal, date = excluded.date`)
       .bind(uid, w.uuid, w.activity, w.start, w.end, w.minutes, w.kcal, todayIn(profile.timezone, new Date(w.startMs))));
   }
+  if (weightsFrom) {
+    // Only Health's own weights, and only days this sync covers. json_each keeps it to one bound list, under D1's parameter limit.
+    statements.push(db.prepare(`DELETE FROM weights WHERE user_id = ? AND source = 'health' AND date >= ? AND date <= ? AND date NOT IN (SELECT value FROM json_each(?))`)
+      .bind(uid, weightsFrom, todayIn(profile.timezone), JSON.stringify(weights.map((w) => w.date))));
+  }
   for (const w of weights) statements.push(weightStatement(db, uid, w.date, Math.round(w.kg * 100) / 100, 'health'));
   for (const u of deleted) statements.push(db.prepare(`DELETE FROM health_workouts WHERE user_id = ? AND uuid = ?`).bind(uid, u));
   statements.push(db.prepare(`UPDATE profiles SET health_synced_at = ? WHERE user_id = ?`).bind(new Date().toISOString(), uid));
@@ -86,6 +97,11 @@ export async function sync(db, uid, payload) {
 
 const VIEW_DAYS = 14; // the Health card's history
 const STALE_DAYS = 7; // a card older than this would be frozen, so it is hidden
+
+// When the phone last synced, or null. Settings shows it even after the card is hidden as stale.
+export async function healthSyncedAt(db, uid) {
+  return (await db.prepare(`SELECT health_synced_at FROM profiles WHERE user_id = ?`).bind(uid).first())?.health_synced_at ?? null;
+}
 
 // What the app shows: the last 14 days that have a row (newest first), or null with no recent sync.
 export async function healthView(db, uid) {
@@ -100,34 +116,48 @@ export async function healthView(db, uid) {
   return { synced_at: synced, today: days[0]?.date === today ? numbers : null, days };
 }
 
-const REMATCH_DAYS = 9; // one shared cutoff for both sides, so a pair is never half loaded
+const REMATCH_DAYS = 9; // the matching window
+const SESSION_CAP_MS = 4 * 60 * 60 * 1000; // an in-app workout never spans more than this for matching
 
 // Pairs each outside workout with the in-app workout it overlaps most (earlier start wins a tie), so one
-// session recorded twice counts once. An unfinished in-app workout runs until now. Looks at the last 9 days (REMATCH_DAYS).
+// session recorded twice counts once. An in-app workout spans from its start to its finish (or now while it
+// runs), capped at 4 hours so one left open for days does not swallow later workouts.
+// Looks at the last 9 days (REMATCH_DAYS). Anything that started before then is settled: an outside workout
+// keeps its match and an in-app workout keeps its calories, because the other side of the pair may not be loaded.
 export async function rematch(db, uid) {
-  const now = new Date();
-  const cutoff = new Date(now.getTime() - REMATCH_DAYS * DAY_MS).toISOString();
+  const now = Date.now();
+  const cutoffMs = now - REMATCH_DAYS * DAY_MS;
+  const cutoff = new Date(cutoffMs).toISOString();
   const [outside, inApp] = await Promise.all([
-    db.prepare(`SELECT uuid, start, end, kcal, matched_workout_id FROM health_workouts WHERE user_id = ? AND start >= ?`).bind(uid, cutoff).all(),
+    // By end, so a recording that began before the window but overlaps a session inside it still adds its calories.
+    db.prepare(`SELECT uuid, start, end, kcal, matched_workout_id FROM health_workouts WHERE user_id = ? AND end >= ?`).bind(uid, cutoff).all(),
     db.prepare(`SELECT id, started_at, finished_at, kcal FROM workouts WHERE user_id = ? AND (status = 'active' OR (status = 'done' AND finished_at >= ?))`).bind(uid, cutoff).all(),
   ]);
-  const sessions = inApp.results.map((w) => ({ ...w, from: Date.parse(w.started_at), to: w.finished_at ? Date.parse(w.finished_at) : now.getTime(), sum: null }))
-    .sort((a, b) => a.from - b.from);
+  const sessions = inApp.results.map((w) => {
+    const from = Date.parse(w.started_at);
+    return { ...w, from, to: Math.min(w.finished_at ? Date.parse(w.finished_at) : now, from + SESSION_CAP_MS), sum: null };
+  }).sort((a, b) => a.from - b.from);
+  const byId = new Map(sessions.map((s) => [s.id, s]));
   const statements = [];
   for (const o of outside.results) {
     const from = Date.parse(o.start);
     const to = Date.parse(o.end);
     let best = null;
-    let bestOverlap = 0;
-    for (const s of sessions) {
-      const overlap = Math.min(to, s.to) - Math.max(from, s.from);
-      if (overlap > bestOverlap) { best = s; bestOverlap = overlap; }
+    if (from < cutoffMs) {
+      best = byId.get(o.matched_workout_id) ?? null;
+    } else {
+      let bestOverlap = 0;
+      for (const s of sessions) {
+        const overlap = Math.min(to, s.to) - Math.max(from, s.from);
+        if (overlap > bestOverlap) { best = s; bestOverlap = overlap; }
+      }
+      const id = best ? best.id : null;
+      if ((o.matched_workout_id ?? null) !== id) statements.push(db.prepare(`UPDATE health_workouts SET matched_workout_id = ? WHERE user_id = ? AND uuid = ?`).bind(id, uid, o.uuid));
     }
     if (best && o.kcal !== null) best.sum = (best.sum ?? 0) + o.kcal;
-    const id = best ? best.id : null;
-    if ((o.matched_workout_id ?? null) !== id) statements.push(db.prepare(`UPDATE health_workouts SET matched_workout_id = ? WHERE user_id = ? AND uuid = ?`).bind(id, uid, o.uuid));
   }
   for (const s of sessions) {
+    if (s.from < cutoffMs) continue;
     if ((s.kcal ?? null) !== s.sum) statements.push(db.prepare(`UPDATE workouts SET kcal = ? WHERE user_id = ? AND id = ?`).bind(s.sum, uid, s.id));
   }
   if (statements.length) await db.batch(statements);
