@@ -1,5 +1,6 @@
 import { drawSketch } from '/sketch.js';
 import { keyStore, keyProblem, estimatePhoto } from '/estimate.js';
+import { native, newNonce, sha256b64url } from '/native.js';
 import { pickFigure, figureLabel, figureStrip, mountFigure } from '/figures.js';
 // All For One web app. No build step and no dependencies: this file is served as written.
 // The server stores metric values; this file converts for display when the profile says imperial.
@@ -20,6 +21,7 @@ const state = {
   session: null, setPos: null, editWeight: null, result: null, finish: { effort: null, feeling: null, symptoms: [], hurt: false },
   body: null, bodyView: 'now', bodyShown: null, photos: null, food: null, mealResult: null, confirmRefresh: false,
   intro: { step: 0, units: 'metric', equipment: [] }, sheet: null, stamped: null, figView: 'front', reviewOpen: false, saved: null,
+  workouts: null, healthStatus: null, healthConnecting: false,
 };
 
 const SITES = ['neck', 'shoulders', 'chest', 'waist', 'belly', 'hips', 'bicep', 'forearm', 'thigh', 'calf'];
@@ -39,6 +41,10 @@ const CADENCE = { weekly: 'Every week', biweekly: 'Every 2 weeks', monthly: 'Eve
 const UNITS = { metric: 'kg and cm', imperial: 'lb and inches' };
 const SEXES = { male: 'Male', female: 'Female' };
 const BUILDS = { lean: 'Lean', muscular: 'Muscular', bodybuilder: 'Bodybuilder' };
+// Outside workouts from Apple Health: the slug the iPhone app sends, the stamp's word and the row's name.
+const ACTIVITY_STAMP = { walking: 'WALK', running: 'RUN', cycling: 'RIDE', swimming: 'SWIM', hiking: 'HIKE', strength: 'LIFT', hiit: 'HIIT', yoga: 'YOGA', dance: 'DANCE', rowing: 'ROW', elliptical: 'CARDIO', other: 'WORKOUT' };
+const ACTIVITY_NAME = { walking: 'Walk', running: 'Run', cycling: 'Ride', swimming: 'Swim', hiking: 'Hike', strength: 'Strength training', hiit: 'HIIT', yoga: 'Yoga', dance: 'Dance', rowing: 'Rowing', elliptical: 'Elliptical', other: 'Workout' };
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const LB = 2.20462;
 const IN = 2.54;
 
@@ -55,6 +61,19 @@ const lIn = (v) => (v === '' || v == null ? null : imperial() ? Number(v) * IN :
 const niceDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const longDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+// "DEC 19": the date a stamp carries.
+const stampDay = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+// A Health number, or a dash when the phone had none.
+const healthNum = (n) => (n == null ? '—' : Number(n).toLocaleString());
+// How long ago, plainly: just now, 5 min ago, 3 h ago, yesterday.
+function ago(iso) {
+  const min = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+  if (!(min >= 1)) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h ago`;
+  if (min < 48 * 60) return 'yesterday';
+  return `${Math.floor(min / (24 * 60))} days ago`;
+}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
@@ -88,6 +107,15 @@ function bigStamp(date) {
     <g stroke="currentColor" transform="translate(50 50) scale(.62) translate(-50 -50)">${CHECKMARK}</g></g></svg></span>`;
 }
 
+// An outside workout's stamp: the activity across the middle and the day beneath, like a date stamp.
+function labelStamp(label, date, key) {
+  const size = label.length <= 4 ? 22 : label.length <= 5 ? 19 : 15;
+  return `<span class="stamp" style="--r:${lean(key)}deg" aria-hidden="true"><svg viewBox="0 0 100 100"><g filter="url(#ink)">
+    <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="50" cy="50" r="37" fill="none" stroke="currentColor" stroke-width="2"/>
+    <text x="50" y="${50 + size * 0.3}" text-anchor="middle" font-size="${size}" font-weight="800" fill="currentColor" style="font-family:var(--num);font-stretch:condensed">${esc(label)}</text>
+    <text x="50" y="72" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor" font-family="system-ui, sans-serif">· ${stampDay(date)} ·</text></g></svg></span>`;
+}
+
 /* ---------- talking to the server ---------- */
 
 let waiting = 0, busyTimer;
@@ -109,6 +137,9 @@ async function api(method, path, body) {
   if (!res.ok) throw new Error(data.error || 'That did not work. Try again in a moment.');
   return data;
 }
+
+// Tells the iPhone app something was logged today, so it can skip the rest of today's reminders. Passes its argument through.
+const loggedToday = (out) => { try { native?.post('reminders.loggedToday'); } catch { /* the app is not listening */ } return out; };
 
 let toastTimer;
 // A short message near the thumb. With `undo` it carries an Undo button and stays longer.
@@ -139,12 +170,24 @@ function armed(el, prompt) {
   return false;
 }
 
+// Whether the last load was signed in, so the iPhone app hears once per sign-in that the page can post Health data.
+let healthReadySent = false;
+
 async function load() {
   state.data = await api('GET', '/api/state');
   const d = state.data;
+  if (d.signed_in && !healthReadySent) { try { native?.post('health.ready'); } catch { /* the app is not listening */ } }
+  healthReadySent = !!d.signed_in;
   // The browser key belongs to whoever was signed in: it goes when they do (sign-out, deletion or an expired session).
   // A key belongs to whoever saved it: signed out (even by an expired session) means it goes.
   if (!d.signed_in) keyStore.set(null);
+  // The phone's Health connection and reminders belong to the account too. Safe to repeat on every signed-out load.
+  if (!d.signed_in && native) {
+    try { native.post('health.reset'); } catch { /* the app is not listening */ }
+    native.call('reminders.set', { times: [] }).catch(() => {});
+  }
+  // Reminders off on the account (or set on the web): the phone schedules none. Turning them on is only ever asked for.
+  if (d.signed_in && native && !(d.profile.nudge_times || []).length) native.call('reminders.set', { times: [] }).catch(() => {});
   if (d.signed_in) {
     if (!d.profile.onboarded_at) state.view = 'intro';
     else if (state.view === 'intro') state.view = 'tabs';
@@ -153,6 +196,8 @@ async function load() {
     if (tabs && state.tab === 'body') jobs.push(Promise.all([api('GET', '/api/history?days=90'), api('GET', '/api/body'), d.photo_storage ? api('GET', '/api/photos?kind=body') : []]).then(([h, b, p]) => { state.history = h; state.body = b; state.photos = p; }));
     if (tabs && (state.tab === 'food' || state.sub === 'calories')) jobs.push(api('GET', '/api/food').then((f) => { state.food = f; }));
     if (tabs && (state.tab === 'train' || state.sub === 'calories')) jobs.push(Promise.all([api('GET', '/api/targets'), api('GET', '/api/plan')]).then(([t, p]) => { state.targets = t; state.plan = p.plan; }));
+    if (tabs && state.tab === 'train' && !state.sub) jobs.push(api('GET', '/api/workouts?days=30').then((w) => { state.workouts = w; }));
+    if (native && tabs && state.tab === 'you' && !state.sub) jobs.push(native.call('health.status').then((s) => { state.healthStatus = s; }, () => {}));
     if (tabs && state.sub === 'goal' && !state.body) jobs.push(api('GET', '/api/body').then((b) => { state.body = b; }));
     await Promise.all(jobs);
     if (state.view === 'workout' || state.view === 'set') state.session = d.workout.active || state.session;
@@ -217,7 +262,7 @@ function authScreen() {
   } else {
     const signup = mode === 'signup';
     inner = `<div class="stack" style="gap:6px"><h1>All For One</h1><p class="muted">${signup ? 'Create your account. It is free.' : 'Welcome back.'}</p></div>
-      ${state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
+      ${native ? (state.data.apple_native ? '<button type="button" class="go" data-action="apple-native">Continue with Apple</button>' : '') : state.data.apple ? '<a class="go" href="/auth/apple?return_to=/">Continue with Apple</a>' : ''}
       ${err}<form id="auth" data-mode="${signup ? 'signup' : 'login'}">
         <label>Email<input name="email" type="email" autocomplete="username" required></label>
         <label>Password${signup ? ', 10 characters or more' : ''}<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 10 : 1}" required></label>
@@ -344,6 +389,19 @@ function logRows(d) {
     </div></section>`;
 }
 
+// What Apple Health says about today. The server leaves health out once the last sync is a week old.
+function healthCard(d) {
+  const h = d.health;
+  if (!h) return '';
+  const t = h.today || {};
+  return `<section class="section" aria-labelledby="health-h"><header><h2 id="health-h">Apple Health</h2><span class="muted">Updated ${ago(h.synced_at)}</span></header>
+    <div class="stats three">
+      <div class="stat"><b>${healthNum(t.steps)}</b><span>Steps</span></div>
+      <div class="stat"><b>${healthNum(t.active_kcal)}</b><span>Active kcal</span></div>
+      <div class="stat"><b>${healthNum(t.exercise_minutes)}</b><span>Exercise min</span></div>
+    </div></section>`;
+}
+
 function todayScreen() {
   const d = state.data;
   const [, line] = greeting(d);
@@ -353,6 +411,7 @@ function todayScreen() {
     ${stampCard(d)}
     ${anchor(d)}
     ${logRows(d)}
+    ${healthCard(d)}
     ${review && ai().connector ? `<section class="section" aria-labelledby="rev-h"><header><h2 id="rev-h">Coach review</h2><span class="muted">${niceDate(review.period_end)}</span></header>
       <div class="pencil ${state.reviewOpen ? 'open' : 'clip'}"><p>${esc(review.summary)}</p><span class="by">Next review in ${review.days_until ?? d.review.days_until} days</span></div>
       <button class="link" data-action="review-toggle" aria-expanded="${state.reviewOpen}">${state.reviewOpen ? 'Show less' : 'Read the whole review'}</button></section>` : ''}`;
@@ -609,6 +668,22 @@ function celebrateScreen() {
 
 /* ---------- train ---------- */
 
+// Finished workouts, newest first: in-app sessions carry the solid stamp, outside ones their own.
+function recentWorkouts() {
+  const list = state.workouts;
+  if (!list) return '';
+  const rows = list.slice(0, 20).map((w, i) => {
+    if (w.source === 'health') {
+      const meta = [niceDate(w.date), `${w.minutes} min`, w.kcal != null ? `${w.kcal} kcal` : null, 'Apple Health'].filter(Boolean).join(' · ');
+      return `<div class="hist"><span><b>${esc(Object.hasOwn(ACTIVITY_NAME, w.activity) ? ACTIVITY_NAME[w.activity] : 'Workout')}</b><span class="sub">${meta}</span></span>${labelStamp(Object.hasOwn(ACTIVITY_STAMP, w.activity) ? ACTIVITY_STAMP[w.activity] : 'WORKOUT', w.date, `${w.date}${w.activity}${i}`)}</div>`;
+    }
+    const meta = [niceDate(w.date), w.effort ? `effort ${w.effort} of 10` : null, w.kcal ? `${w.kcal} kcal` : null].filter(Boolean).join(' · ');
+    return `<div class="hist"><span><b>${esc(w.day_name)}</b><span class="sub">${meta}</span></span>${stamp('w', w.date)}</div>`;
+  }).join('');
+  return `<section class="section" aria-labelledby="done-h"><header><h2 id="done-h">Done lately</h2><span class="muted">Last 30 days</span></header>
+    ${rows ? `<div class="rows">${rows}</div>` : '<p class="muted">Finished workouts are stamped here, along with walks and runs from Apple Health.</p>'}</section>`;
+}
+
 function trainScreen() {
   const d = state.data;
   const p = state.plan;
@@ -628,6 +703,7 @@ function trainScreen() {
       ${days ? `<div class="rows">${days}</div>` : '<p class="muted">No plan yet.</p>'}
       ${p && !stale ? '<button class="link" data-action="rebuild" data-confirm>Rebuild the plan from my profile</button>' : ''}${!p ? '<button class="go" data-action="rebuild">Build my plan</button>' : ''}
     </section>
+    ${recentWorkouts()}
     <section class="section"><header><h2>Settings for this plan</h2></header><div class="rows">
       ${rowlink('data-action="sub" data-value="primary_goal"', 'Training focus', GOALS[d.profile.primary_goal]?.[0])}
       ${rowlink('data-action="sub" data-value="minutes"', 'Time per workout', d.profile.minutes ? `${d.profile.minutes} min` : '')}
@@ -692,6 +768,15 @@ const goalSliders = (b) => `<details class="fold rows" data-keep="shape" ${state
   ${SITES.map((s) => `<label>${cap(s)}: <span data-out="${s}">${lOut(b.goal[s])}</span><input type="range" data-action="shape" data-site="${s}" min="${Math.round(b.current[s] * 0.65)}" max="${Math.round(b.current[s] * 1.2)}" step="0.5" value="${b.goal[s]}"></label>`).join('')}
   ${Object.keys(b.overrides).length ? '<button class="link" data-action="shape-reset">Back to the projection</button>' : ''}</div></details>`;
 
+// The last 14 days from Apple Health, newest first. Days the phone had nothing for are left out.
+function activityDays(d) {
+  const h = d.health;
+  if (!h || !h.days.length) return '';
+  return `<section class="section" aria-labelledby="act-h"><header><h2 id="act-h">Activity, last 14 days</h2><span class="muted">Apple Health</span></header>
+    <table class="days"><thead><tr><th scope="col">Day</th><th scope="col">Steps</th><th scope="col">Active kcal</th><th scope="col">Exercise min</th></tr></thead>
+      <tbody>${h.days.map((x) => `<tr><th scope="row">${x.date === d.today ? 'Today' : niceDate(x.date)}</th><td>${healthNum(x.steps)}</td><td>${healthNum(x.active_kcal)}</td><td>${healthNum(x.exercise_minutes)}</td></tr>`).join('')}</tbody></table></section>`;
+}
+
 // Now and Goal are separate views: each shows only what belongs to it.
 function bodyScreen() {
   const d = state.data, h = state.history, b = state.body;
@@ -750,6 +835,7 @@ function bodyScreen() {
         <button class="primary">Save measurements</button>
         ${h.body_fat.length > 1 ? `<details class="howto"><summary>Tape body-fat history</summary><div class="list">${h.body_fat.slice().reverse().map((p) => `<div><span>${niceDate(p.date)}</span><b>${p.pct}%</b></div>`).join('')}</div></details>` : ''}
       </div></form></section>
+    ${activityDays(d)}
     ${photosCard()}
     ${h.weights.length ? `<details class="fold rows" data-keep="weights" ${state.open === 'weights' ? 'open' : ''}><summary class="rowlink"><span>Weight entries</span><span class="val">${h.weights.length}</span><i class="chev" aria-hidden="true"></i></summary><div class="inside"><div class="list">${h.weights.slice().reverse().slice(0, 30).map((w) => `<div><span>${niceDate(w.date)}</span><span class="row fit" style="gap:6px"><b>${wOut(w.kg)} ${wUnit()}</b><button class="link" data-action="del-weight" data-date="${w.date}" data-kg="${w.kg}" aria-label="Delete weight for ${niceDate(w.date)}">Delete</button></span></div>`).join('')}</div></div></details>` : ''}`;
 }
@@ -784,6 +870,7 @@ async function uploadPhoto(input) {
     const estimate = await estimatePhoto(key, kind, blob, kind === 'body' ? bodyContext(pose) : '');
     const saved = await api('POST', '/api/photos/estimate', { kind, pose: kind === 'body' ? pose : undefined, estimate });
     if (kind === 'meal') state.mealResult = saved;
+    loggedToday();
     await load();
     toast('Read straight away. Only the result is saved.');
     return;
@@ -794,6 +881,7 @@ async function uploadPhoto(input) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Upload failed. Try again.');
   if (kind === 'meal') state.mealResult = data;
+  loggedToday();
   await load();
   toast(data.estimate ? 'Read and deleted. Result saved.' : data.kept ? 'Saved privately.' : 'Saved privately until your coach reads it, then deleted.');
 }
@@ -918,12 +1006,25 @@ function youScreen() {
       ${rowlink('data-action="sub" data-value="reminders"', 'Reminders', on ? p.nudge_times.join(' · ') : 'Off')}
       ${ai().connector ? rowlink('data-action="sub" data-value="shopping"', 'Shopping setup', p.store ? esc(p.store) : 'Not set') : ''}
     </div></section>
+    <section class="section"><header><h2>Apple Health</h2></header><div class="rows">${healthRow(d)}</div></section>
     <section class="section"><header><h2>App</h2></header><div class="rows">
       <button class="rowlink" data-action="logout" style="grid-template-columns:1fr"><span>Sign out</span></button>
       <a class="rowlink" href="/privacy"><span>Privacy</span></a>
       ${rowlink('data-action="sub" data-value="delete"', 'Delete account', '')}
     </div>
     <p class="group-note">Exercise photos are from the public-domain Free Exercise DB.</p></section>`;
+}
+
+// Inside the iPhone app: connect, or connected with the last sync. On the web: where Health comes from.
+function healthRow(d) {
+  if (!native) return '<p class="rowline muted">Health comes from the All For One iPhone app.</p>';
+  const s = state.healthStatus;
+  if (!s) return '<p class="rowline muted">Checking Apple Health…</p>';
+  if (!s.available) return '<p class="rowline muted">Apple Health isn\'t available on this device.</p>';
+  // The card hides a stale sync; this row still says when it was.
+  const synced = d.health?.synced_at || d.health_synced_at;
+  if (s.connected) return `<div class="rowline"><span>Connected</span><span class="muted">${synced ? `Last synced ${ago(synced)}` : 'Not synced yet'}</span></div>`;
+  return `<button class="rowlink" data-action="health-connect" ${state.healthConnecting ? 'disabled' : ''} style="grid-template-columns:minmax(0,1fr) auto"><span>Connect Apple Health<span class="sub">Steps, activity, weigh-ins and workouts, read only</span></span><i class="chev" aria-hidden="true"></i></button>`;
 }
 
 const savedMark = (key) => (state.saved === key ? `<span class="muted small" role="status">${icon('check')} Saved</span>` : '<span role="status"></span>');
@@ -1026,7 +1127,7 @@ function subScreen() {
     return `${head('Reminders', 'At most two a day, and only when there is something to do: a workout waiting, or a food check not yet logged.')}
       <form id="nudges" class="stack"><div class="rows"><div class="pad"><div class="split"><label>Workout nudge<input type="time" name="t1" value="${p.nudge_times[0] || '17:30'}" required></label><label>Evening check<input type="time" name="t2" value="${p.nudge_times[1] || '21:00'}" required></label></div></div></div>
         <button class="go">${on ? 'Update times' : 'Turn on reminders'}</button>${on ? '<button type="button" data-action="nudges-off">Turn reminders off</button>' : ''}</form>
-      ${standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
+      ${native || standalone() ? '' : '<p class="muted small">On iPhone, reminders only work when the app is opened from your Home Screen.</p>'}`;
   }
   if (name === 'notes') {
     return `${head('Health notes', `Conditions and injuries ${ai().connector ? 'your coach should plan' : 'to plan'} around. This is not medical advice, and nothing here is shared outside your account.`)}
@@ -1040,7 +1141,20 @@ function subScreen() {
 
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+// Inside the iPhone app the phone schedules the reminders; there is no web push.
 async function enableReminders(times) {
+  if (native) {
+    const r = await native.call('reminders.set', { times });
+    if (!r || !r.granted) throw new Error('Notifications are off for All For One. Turn them on in Settings, then try again.');
+    try {
+      await api('PUT', '/api/profile', { nudge_times: times });
+    } catch (err) {
+      // Not saved, so the phone must not keep reminders the account doesn't have.
+      await native.call('reminders.set', { times: [] }).catch(() => {});
+      throw err;
+    }
+    return;
+  }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(standalone() ? 'This device does not support reminders.' : 'Add the app to your Home Screen first, then open it from there.');
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are turned off for this app. Allow them in Settings, then try again.');
   const reg = await navigator.serviceWorker.register('/sw.js');
@@ -1158,10 +1272,10 @@ document.addEventListener('submit', (e) => {
     save(() => api('POST', '/api/onboarding', { primary_goal: s.primary_goal, fitness_level: s.fitness_level, minutes: s.minutes, days_per_week: s.days_per_week, equipment: s.equipment, units: s.units, sex: v.sex, birth_year: Number(v.birth_year), height_cm: lIn(v.height), weight_kg: wIn(v.weight) }), 'Your first week is ready.');
   } else if (form.id === 'day') {
     stampToday();
-    save(() => api('POST', '/api/day', { calories: numOrNull(v.calories), protein_g: numOrNull(v.protein_g) }), streakLine('Logged.'));
+    save(() => api('POST', '/api/day', { calories: numOrNull(v.calories), protein_g: numOrNull(v.protein_g) }).then(loggedToday), streakLine('Logged.'));
   } else if (form.id === 'weight') {
     stampToday();
-    save(() => api('POST', '/api/weight', { kg: wIn(v.weight) }), streakLine('Weight logged.'));
+    save(() => api('POST', '/api/weight', { kg: wIn(v.weight) }).then(loggedToday), streakLine('Weight logged.'));
   } else if (form.id === 'measure') {
     const out = {};
     for (const s of SITES) if (v[s] !== '' && v[s] != null) out[s] = lIn(v[s]);
@@ -1283,7 +1397,7 @@ async function act(el) {
     if (!armed(el, 'Tap again to confirm you are cleared to train')) return;
     return save(() => api('PUT', '/api/profile', { stop_cleared: true }), 'Cleared. Ease back in and stop if it returns.');
   }
-  if (a === 'met') { stampToday(); return save(() => api('POST', '/api/day', { target_met: el.dataset.value === '1' }), el.dataset.value === '1' ? streakLine('On target.') : 'Logged. Tomorrow is a fresh start.'); }
+  if (a === 'met') { stampToday(); return save(() => api('POST', '/api/day', { target_met: el.dataset.value === '1' }).then(loggedToday), el.dataset.value === '1' ? streakLine('On target.') : 'Logged. Tomorrow is a fresh start.'); }
 
   // Workout
   if (a === 'start') {
@@ -1357,6 +1471,7 @@ async function act(el) {
       await itemQueue;
       state.result = await api('POST', `/api/workout/${state.session.id}/finish`, body);
       state.session = null;
+      loggedToday();
     } finally { state.finishing = false; }
     state.data = await api('GET', '/api/state');
     return go('celebrate');
@@ -1375,11 +1490,11 @@ async function act(el) {
     const log = state.data.today_log || {};
     state.mealResult = null;
     stampToday();
-    return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }), 'Added to today.');
+    return save(() => api('POST', '/api/day', { calories: (log.calories || 0) + Number(el.dataset.kcal), protein_g: (log.protein_g || 0) + Number(el.dataset.protein || 0) }).then(loggedToday), 'Added to today.');
   }
   if (a === 'clear-meal') { state.mealResult = null; return render(); }
   if (a === 'key-remove') { keyStore.set(null); toast('Key removed from this browser.'); return render(); }
-  if (a === 'nudges-off') return save(() => api('PUT', '/api/profile', { nudge_times: [] }), 'Reminders are off.');
+  if (a === 'nudges-off') return save(async () => { await api('PUT', '/api/profile', { nudge_times: [] }); if (native) await native.call('reminders.set', { times: [] }).catch(() => {}); }, 'Reminders are off.');
   if (a === 'claude-disconnect') { if (!armed(el, 'Tap again to disconnect')) return; await api('POST', '/api/claude/disconnect', {}); state.sub = null; toast('Claude disconnected.'); return load(); }
   if (a === 'del-condition') {
     const before = state.data.profile.conditions;
@@ -1426,6 +1541,36 @@ async function act(el) {
     return toast('Entry deleted.', () => api('POST', '/api/weight', { kg: Number(kg), date }));
   }
   if (a === 'copy') return navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied.'), () => toast('Copy failed. Select the text and copy it by hand.', null, true));
+  if (a === 'apple-native') {
+    if (el.disabled) return;
+    el.disabled = true;
+    try {
+      const nonce = newNonce();
+      const { id_token, code } = await native.call('apple.signIn', { nonce: await sha256b64url(nonce) });
+      await api('POST', '/auth/apple/native', { id_token, code, nonce });
+      state.authError = null;
+      return await load();
+    } catch (e) {
+      el.disabled = false;
+      if (e === 'cancelled' || (e && e.message === 'cancelled')) return;
+      state.authError = e && e.offline ? e.message : e && e.message === 'apple_email_taken' ? 'That email already has an account. Sign in with your password, then try Apple again.' : "Apple sign-in didn't finish. Try again.";
+      return render();
+    }
+  }
+  if (a === 'health-connect') {
+    if (state.healthConnecting) return;
+    state.healthConnecting = true;
+    render();
+    try {
+      const r = await native.call('health.connect');
+      state.healthStatus = { available: true, connected: !!(r && r.connected) };
+      if (state.healthStatus.connected) toast('Apple Health is connected.');
+      else toast('Apple Health was not connected. Allow access in the Health app, then try again.', null, true);
+    } catch {
+      toast('Apple Health did not open. Try again.', null, true);
+    } finally { state.healthConnecting = false; }
+    return render();
+  }
   if (a === 'logout') { if (!armed(el, 'Tap again to sign out')) return; keyStore.set(null); await api('POST', '/api/logout', {}); state.view = 'tabs'; state.sub = null; return load(); }
 }
 
@@ -1460,6 +1605,28 @@ document.addEventListener('input', (e) => {
   state.deleteText = e.target.value.trim();
   const b = document.querySelector('[data-action="delete-account"]');
   if (b) b.disabled = state.deleteText !== 'DELETE';
+});
+
+// The iPhone app hands over Health data on open, on foreground and after connecting. The page posts it with
+// the session cookie. Signed out, or before the first load, it is dropped: the app sends it again next time.
+// Syncs run one at a time, in the order they arrived, so an older payload can't land after a newer one.
+async function syncHealth(detail) {
+  if (!state.data || !state.data.signed_in) return;
+  try {
+    const { health } = await api('POST', '/api/health/sync', detail || {});
+    try { native?.post('health.synced', { at: health?.synced_at, id: detail?.sync_id }); } catch { /* the app is not listening */ }
+    state.data.health = health;
+    state.data.health_synced_at = health?.synced_at ?? state.data.health_synced_at;
+    render();
+    await load(); // outside workouts change the week's count, the card and the history
+  } catch (err) {
+    if (!err.offline) fail(err); // no signal: the app sends it again on the next foreground
+  }
+}
+let healthQueue = Promise.resolve();
+window.addEventListener('afo-health', (e) => {
+  const detail = e.detail;
+  healthQueue = healthQueue.then(() => syncHealth(detail));
 });
 
 // Links in from email and from Apple land here with a query string.

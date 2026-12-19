@@ -235,6 +235,22 @@ ol.steps { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 8px; color:
 .stat b { font: 800 2rem/1 var(--num); font-stretch: condensed; letter-spacing: -0.01em; }
 .stat b small { font-size: .55em; font-weight: 700; margin-left: 2px; }
 .stat span { font-size: .84rem; color: var(--print-2); }
+.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stats.three .stat + .stat { padding-left: 14px; }
+.stats.three .stat b { font-size: 1.75rem; }
+/* Activity by day: a printed table, numbers right-aligned in tabular figures. */
+table.days { width: 100%; border-collapse: collapse; border-block: 1.5px solid var(--print); font-size: .97rem; }
+table.days th, table.days td { padding: 0 2px; height: 44px; text-align: right; white-space: nowrap; }
+table.days thead th { height: 36px; font-size: .8rem; font-weight: 600; color: var(--print-2); vertical-align: bottom; padding-bottom: 6px; }
+table.days th:first-child { text-align: left; }
+table.days tbody th { font-weight: 600; }
+table.days tbody td { font: 700 1.05rem/1 var(--num); font-stretch: condensed; }
+table.days tbody tr { border-top: 1px solid var(--rule); }
+/* Workout history: what was done on the left, its stamp on the right. */
+.hist { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 76px; padding: 8px 2px; }
+.hist b { font-weight: 650; }
+.hist .sub { display: block; color: var(--print-2); font-size: .85rem; margin-top: 1px; }
+.hist .stamp { transform: rotate(var(--r, 0deg)); }
 .trend { display: grid; gap: 10px; padding: 14px 0 10px; border-block: 1.5px solid var(--print); }
 .trend .line-note { font-weight: 650; }
 .chart { width: 100%; height: auto; display: block; overflow: visible; }
@@ -323,7 +339,7 @@ button.primary.armed { background: var(--on-print); color: var(--print); border-
 @media (prefers-contrast: more) {
   nav.tabs { background: var(--stock); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1.5px solid var(--print); }
   dialog.sheet::backdrop { background: rgba(13, 21, 36, .62); }
-  .rows > * + *, .list > * + * { border-top-color: var(--edge); }
+  .rows > * + *, .list > * + *, table.days tbody tr { border-top-color: var(--edge); }
 }
 
 /* ---------- motion ---------- */

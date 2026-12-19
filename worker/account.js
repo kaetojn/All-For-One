@@ -1,17 +1,21 @@
 // Account deletion: removes a user and everything stored for them.
-import { revoke, appleEnabled } from './apple.js';
+import { revoke, appleEnabled, appleNativeEnabled } from './apple.js';
 
 // Every table with a user_id column. A test fails when a new one is missing here.
 export const USER_TABLES = [
   'profiles', 'goals', 'weights', 'measurements', 'daily_logs', 'targets', 'oauth_codes', 'oauth_tokens',
   'workout_plans', 'workouts', 'reviews', 'health_days', 'push_subs', 'nudges_sent', 'meal_plans',
   'price_refresh', 'photos', 'user_prices', 'password_resets', 'apple_accounts',
+  'health_workouts',
 ];
 
 export async function deleteAccount(db, env, uid, send = fetch) {
-  const apple = await db.prepare(`SELECT refresh_token FROM apple_accounts WHERE user_id = ?`).bind(uid).first();
-  if (apple && apple.refresh_token && appleEnabled(env)) {
-    try { await revoke(env, apple.refresh_token, send); } catch (e) { console.error('apple revoke failed:', e && e.message); }
+  const apple = await db.prepare(`SELECT refresh_token, client_id FROM apple_accounts WHERE user_id = ?`).bind(uid).first();
+  // Revoke with the client the token was issued to (null: the web Services ID), when that flow is set up.
+  const web = !!apple && (!apple.client_id || apple.client_id === env.APPLE_SERVICES_ID);
+  const configured = web ? appleEnabled(env) : appleNativeEnabled(env);
+  if (apple && apple.refresh_token && configured) {
+    try { await revoke(env, apple.refresh_token, apple.client_id || null, send); } catch (e) { console.error('apple revoke failed:', e && e.message); }
   }
   if (env.PHOTOS) {
     const prefix = `${uid}/`;

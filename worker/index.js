@@ -18,6 +18,7 @@ import { deleteAccount } from './account.js';
 import { mcp } from './mcp.js';
 import * as store from './store.js';
 import * as workouts from './workouts.js';
+import * as health from './health.js';
 import * as coach from './coach.js';
 import * as meals from './meals.js';
 import * as photos from './photos.js';
@@ -64,6 +65,24 @@ async function appleAuth(db, request, url, env) {
     }
     return new Response(null, { status: 302, headers });
   }
+  // The iPhone app's native sign-in. It mints a session from a JSON post, so it only answers this site's
+  // own pages: a cross-site form can neither forge this Origin nor send JSON without a preflight.
+  if (url.pathname === '/auth/apple/native' && request.method === 'POST' && apple.appleNativeEnabled(env)) {
+    const isJson = (request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json');
+    if (request.headers.get('Origin') !== url.origin || !isJson) throw new HttpError(403, 'Cross-site request refused.');
+    let user;
+    try {
+      // A parse error can quote the body, which holds tokens, so it is replaced before anything is logged.
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('apple: bad request body');
+      ({ user } = await apple.nativeSignIn(db, env, body, env.APPLE_FETCH || fetch));
+    } catch (e) {
+      if (e instanceof HttpError && e.message === 'apple_email_taken') throw e;
+      console.error('apple sign-in failed:', e && e.message);
+      throw new HttpError(401, "Apple sign-in didn't work. Try again.");
+    }
+    return json({ user }, 200, { 'Set-Cookie': await sessionCookie(db, user.id) });
+  }
   return json({ error: 'Not found.' }, 404);
 }
 
@@ -98,10 +117,10 @@ async function api(db, request, path, env) {
 
   const user = await sessionUser(db, request);
   if (path === '/api/state' && method === 'GET') {
-    if (!user) return json({ signed_in: false, apple: apple.appleEnabled(env) });
+    if (!user) return json({ signed_in: false, apple: apple.appleEnabled(env), apple_native: apple.appleNativeEnabled(env) });
     const state = await workouts.home(db, user.id);
     const last = await coach.latestReview(db, user.id);
-    return json({ signed_in: true, user, ...state, review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env) });
+    return json({ signed_in: true, user, ...state, health: await health.healthView(db, user.id), health_synced_at: await health.healthSyncedAt(db, user.id), review: { latest: last, ...coach.reviewStatus(state.profile, last, state.today) }, photo_storage: !!env.PHOTOS, claude: await oauth.connectorStatus(db, user.id), apple: apple.appleEnabled(env), apple_native: apple.appleNativeEnabled(env) });
   }
   if (!user) throw new HttpError(401, 'Sign in first.');
   const uid = user.id;
@@ -116,6 +135,7 @@ async function api(db, request, path, env) {
   if (path === '/api/goal' && method === 'PUT') return json(await store.setGoal(db, uid, body));
   if (path === '/api/weight' && method === 'POST') return json(await store.logWeight(db, uid, body));
   if (path.startsWith('/api/weight/') && method === 'DELETE') { await store.deleteWeight(db, uid, path.slice(12)); return json({ ok: true }); }
+  if (path === '/api/health/sync' && method === 'POST') return json(await health.sync(db, uid, body));
   if (path === '/api/measurements' && method === 'POST') return json(await store.logMeasurements(db, uid, body));
   if (path === '/api/day' && method === 'POST') return json(await store.logDay(db, uid, body));
   if (path === '/api/history' && method === 'GET') return json(await store.history(db, uid, new URL(request.url).searchParams.get('days')));

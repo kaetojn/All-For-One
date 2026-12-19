@@ -1,7 +1,7 @@
 // Service worker: keeps the app shell opening without signal, and shows reminders.
 // The API is never cached: data always comes from the server, and a failed save says so.
-const SHELL = 'shell-v6';
-const FILES = ['/', '/privacy', '/styles.css', '/app.js', '/estimate.js', '/icon.svg', '/manifest.webmanifest'];
+const SHELL = 'shell-v7';
+const FILES = ['/', '/privacy', '/styles.css', '/app.js', '/estimate.js', '/native.js', '/sketch.js', '/figures.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -27,7 +27,11 @@ self.addEventListener('fetch', (event) => {
   // Pages are kept under their own path (the privacy page); any other address opens the app.
   const key = req.mode === 'navigate' ? (FILES.includes(url.pathname) ? url.pathname : '/') : req;
   event.respondWith(fetch(req).then((res) => {
-    if (res.ok && (req.mode === 'navigate' || FILES.includes(url.pathname) || url.pathname.endsWith('.js'))) caches.open(SHELL).then((c) => c.put(key, res.clone()));
+    // Clone now: once the page has the response its body is read, and a later clone() throws.
+    if (res.ok && (req.mode === 'navigate' || FILES.includes(url.pathname) || url.pathname.endsWith('.js'))) {
+      const copy = res.clone();
+      event.waitUntil(caches.open(SHELL).then((c) => c.put(key, copy)));
+    }
     return res;
   }).catch(async () => (await caches.match(key)) || Response.error()));
 });

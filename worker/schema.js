@@ -83,6 +83,17 @@ export const MIGRATIONS = [
     // A photo uploaded while Claude is not connected is the user's to keep: Claude never reviews or deletes it.
     `ALTER TABLE photos ADD COLUMN keep INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    // Apple Health data from the iPhone app. Outside workouts are kept per recording, so a repeated sync changes nothing.
+    `ALTER TABLE health_days ADD COLUMN exercise_minutes INTEGER`,
+    `ALTER TABLE profiles ADD COLUMN health_synced_at TEXT`,
+    `CREATE TABLE health_workouts (user_id TEXT NOT NULL, uuid TEXT NOT NULL, activity TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, minutes INTEGER NOT NULL, kcal INTEGER, date TEXT NOT NULL, matched_workout_id TEXT, PRIMARY KEY (user_id, uuid))`,
+  ],
+  [
+    // The client ID each Apple refresh token was issued to (web Services ID or the app's bundle ID), so a
+    // deletion revokes it with the right client. Null on older rows means the web Services ID.
+    `ALTER TABLE apple_accounts ADD COLUMN client_id TEXT`,
+  ],
 ];
 
 let ready = null;
